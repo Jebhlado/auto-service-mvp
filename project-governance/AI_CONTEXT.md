@@ -154,3 +154,7 @@ Application review found direct booking writes in customer, provider and admin a
 
 The owner supplied the live `public.bookings` column inventory. The table stores customer/provider IDs, customer booking inputs, provider notes, quote fields and workflow timestamps together. Reported defaults are generated UUID, `pending` booking status, `now()` creation time, `pending` quote status, ZAR currency and zero callout fee. The result did not contain constraints or triggers; do not infer those protections exist. Continue with a focused read-only constraints/triggers query before designing SQL.
 
+### Booking constraint evidence — 2026-11-30
+
+Live `public.bookings` constraints supplied by owner: status CHECK allows `pending`, `confirmed`, `in_progress`, `completed`, `closed`, `rejected`, `cancelled`; customer FK references `profiles(id)` ON DELETE CASCADE; provider FK references `provider_profiles(user_id)` ON DELETE CASCADE; primary key is `id`. The CHECK does not enforce transition rules or caller permissions. No quote-status CHECK was present in the returned constraint list. Trigger inventory has not yet been received.
+
