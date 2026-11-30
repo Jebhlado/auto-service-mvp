@@ -241,3 +241,11 @@ Owner supplied the live definition of `public.approve_quote_and_create_payment(p
 
 **Status:** source definition reviewed; no function changed and no SQL applied. Treat this as a focused hardening item, not proof that the RPC is exploitable in production.
 
+### K-028 — Live payments column inventory received
+
+Owner supplied the live `information_schema.columns` output for `public.payments` on 2026-11-30. Confirmed columns include booking/customer/provider IDs; currency; amount, platform fee, provider amount and refunded amount; payment status enum; PayFast identifiers; lifecycle timestamps; error text; metadata; and fee snapshot fields (`platform_fee_percent`, `fee_snapshot_source`).
+
+Reported defaults include generated UUID, ZAR currency, zero platform fee/refunded amount, pending payment status, current timestamps and empty JSON metadata. The supplied output shows `booking_id`, customer/provider IDs, currency, amounts, status, initiated/created/updated timestamps and metadata as NOT NULL; PayFast identifiers and lifecycle timestamps are nullable.
+
+**Evidence limitation:** this is only the column inventory. It does not establish a UNIQUE constraint/index on `booking_id`, foreign keys, amount checks, status enum values, table grants/RLS, or function owner/EXECUTE ACL. The owner has not yet supplied the first two requested query results. Do not assume one payment per booking is database-enforced.
+
