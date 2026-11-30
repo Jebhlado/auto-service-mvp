@@ -296,3 +296,15 @@ Owner supplied the live definition of `public.transition_payment(p_payment_id uu
 
 **Status:** security concern identified; exploitability depends on ACL and call graph, neither supplied yet. No code or SQL changed.
 
+### K-031 — Payment transition RPC EXECUTE ACL verified as service-role only
+
+Owner supplied live ACL output on 2026-11-30 for `public.transition_payment`:
+- Owner: `postgres`.
+- SECURITY DEFINER: true.
+- EXECUTE: `postgres` and `service_role` only.
+- No `authenticated`, `anon` or PUBLIC EXECUTE grant appears in the returned ACL.
+
+**Assessment:** this materially reduces the previously identified direct-call risk from ordinary authenticated users. The function body has no caller identity check, but its execution is restricted at the database function ACL boundary to the trusted service role (and owner). Keep service-role credentials server-only and audit all backend callers. This is not a reason to relax validation in the PayFast ITN/backend path.
+
+The remaining work is to verify all callers, service-role key isolation, enum spelling/state-machine parity, payload handling, and the payment outbox functions. No code or SQL changed.
+
