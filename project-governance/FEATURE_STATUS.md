@@ -190,3 +190,5 @@ Payment integrity evidence update — 2026-11-30:
 
 Payment transition RPC ACL update — 2026-11-30: owner supplied live ACL showing `transition_payment` is owned by postgres, SECURITY DEFINER, and executable only by postgres and `service_role`. No authenticated/anon/PUBLIC EXECUTE grant was shown. Direct invocation by ordinary authenticated users is therefore blocked by the reported function ACL. Continue verifying service-role call sites, server-only secret handling, enum parity and outbox RPCs.
 
+Payment outbox RPC review — 2026-11-30: live claim/complete/retry functions are SECURITY DEFINER with fixed public search_path. Claim uses SKIP LOCKED, increments attempts, assigns a new claim token and a 10-minute lease; complete/retry require the current token; retry truncates error text. Critical gap to resolve: claim function does not check associated payment status is paid, and prior worker code review found no paid-status check before progressing booking. Maximum retry/dead-letter policy, ACLs, table constraints/indexes, lease duration and worker execution limits remain to verify.
+
