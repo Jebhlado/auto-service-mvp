@@ -183,3 +183,17 @@ Owner agreed to proceed in this order:
 3. Payment outbox integrity.
 
 This is the agreed work sequence, not evidence that any remediation is complete.
+
+### K-024 — Live booking column inventory received
+
+Owner supplied the live `information_schema.columns` output for `public.bookings` on 2026-11-30. It confirms the following groups:
+
+- Identity/ownership: `id`, `customer_id`, `provider_id`.
+- Customer booking inputs: `appointment_date`, `issue_description`, `attachment_url`, `service_preference`.
+- Workflow: `status`, `created_at`, `completed_at`, `customer_confirmed_at`.
+- Provider/quote data: `provider_notes`, `quote_labour`, `quote_parts`, `quote_total`, `quote_notes`, `quote_status`, `quote_sent_at`, `quote_approved_at`, `quote_currency`, `quote_service_price`, `quote_callout_fee`, `quote_estimated_time`, `quote_warranty`.
+
+Defaults reported: `id = gen_random_uuid()`, `status = 'pending'`, `created_at = now()`, `quote_status = 'pending'`, `quote_currency = 'ZAR'`, and `quote_callout_fee = 0`. All other listed columns have no default. The output showed all listed columns as NOT NULL except the optional detail, quote and workflow timestamp fields.
+
+**Important evidence gap:** this output did not include the requested `pg_constraint` or `information_schema.triggers` results. It therefore does not establish status/quote CHECK constraints, foreign keys, uniqueness, trigger enforcement or timestamp protections. Keep migration design blocked until those are inspected.
+
