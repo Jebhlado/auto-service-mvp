@@ -249,3 +249,27 @@ Reported defaults include generated UUID, ZAR currency, zero platform fee/refund
 
 **Evidence limitation:** this is only the column inventory. It does not establish a UNIQUE constraint/index on `booking_id`, foreign keys, amount checks, status enum values, table grants/RLS, or function owner/EXECUTE ACL. The owner has not yet supplied the first two requested query results. Do not assume one payment per booking is database-enforced.
 
+### K-029 — Payment uniqueness, monetary constraints and quote RPC ACL verified
+
+Owner supplied live results on 2026-11-30.
+
+**Payment table constraints confirmed:**
+- `payments_booking_id_key`: UNIQUE (`booking_id`) — database-enforced one-payment-row-per-booking.
+- `payments_amount_positive`: amount must be greater than zero.
+- `payments_fee_plus_provider_equals_amount`: platform fee plus provider amount must equal amount to two decimal places.
+- Platform fee and provider amount must be non-negative.
+- Refunded amount must be non-negative and cannot exceed amount.
+- Booking foreign key uses ON DELETE RESTRICT.
+- Customer and provider foreign keys reference `profiles(id)` and use ON DELETE RESTRICT.
+- Primary key on payment ID.
+
+**Quote approval function owner/ACL confirmed:**
+- Function owner: `postgres`.
+- SECURITY DEFINER: true.
+- EXECUTE granted to `authenticated` and `service_role`; postgres owner also has EXECUTE.
+- The returned ACL does not list PUBLIC, so no PUBLIC EXECUTE grant is evidenced.
+
+**Security interpretation:** the unique booking constraint is a strong concurrency/idempotency backstop for one payment row per booking, and the financial checks protect important amount invariants. They do not replace validation of customer/provider/currency/fee snapshot/status consistency when reusing an existing payment. The function's authenticated grant is consistent with its internal `auth.uid()` customer ownership check, but the service_role execution path should be reviewed for intended use. SECURITY DEFINER still requires review of all table access, function dependencies and returned payment columns.
+
+This closes the specific evidence gap about one-payment-per-booking uniqueness and the function's owner/EXECUTE ACL. It does not close the broader booking-write audit.
+
