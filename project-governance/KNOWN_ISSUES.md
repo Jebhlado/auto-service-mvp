@@ -308,3 +308,29 @@ Owner supplied live ACL output on 2026-11-30 for `public.transition_payment`:
 
 The remaining work is to verify all callers, service-role key isolation, enum spelling/state-machine parity, payload handling, and the payment outbox functions. No code or SQL changed.
 
+### K-032 — Payment outbox RPC definitions reviewed; paid-state and retry controls need verification
+
+Owner supplied live definitions on 2026-11-30 for:
+- `claim_payment_processing_outbox(p_payment_id uuid DEFAULT NULL)`
+- `complete_payment_processing_outbox(p_outbox_id uuid, p_claim_token uuid)`
+- `retry_payment_processing_outbox(p_outbox_id uuid, p_claim_token uuid, p_available_at timestamptz, p_last_error text)`
+
+**Positive controls observed:**
+- All three functions are SECURITY DEFINER and set `search_path = public`.
+- Claim uses `FOR UPDATE SKIP LOCKED`, limiting concurrent workers from claiming the same candidate row at the same time.
+- Claim creates a fresh UUID claim token, increments attempts and sets a 10-minute lease.
+- Expired/unlocked processing rows can be reclaimed; the new token invalidates the old worker's ability to complete/retry that claim.
+- Complete and retry both require matching outbox ID, `status = 'processing'` and claim token.
+- Retry truncates `last_error` to 2,000 characters.
+
+**Gaps / risks requiring follow-up:**
+1. Claim function does not visibly join/check `payments.status = 'paid'` before claiming. The application worker previously reviewed also did not select/check payment status before moving a confirmed booking to `in_progress`. A pending/failed payment could therefore be processed if an outbox row is present. Verify outbox creation trigger/function and add a paid-state invariant in the trusted processing path and preferably claim/processing transaction.
+2. No maximum-attempt/dead-letter condition appears in the claim function. Confirm whether worker code imposes a hard retry cap and alert/manual review path; otherwise poison messages may retry indefinitely.
+3. `p_available_at` is accepted as supplied with no visible bound; verify trusted service-role-only ACL and worker backoff calculation.
+4. Claim permits a NULL `p_payment_id` to claim any eligible outbox row. This is expected for batch workers but requires strict function ACL.
+5. These SECURITY DEFINER bodies contain no internal caller identity/role check. Their safety depends on function EXECUTE ACL and service-role key isolation. ACLs for all three functions are outstanding.
+6. Confirm the outbox table has appropriate uniqueness (e.g. one row per payment/event as intended), status/attempt constraints, indexes for claim ordering/eligibility and safe RLS/table grants.
+7. A 10-minute lease must exceed or be renewed for the maximum worker duration; otherwise a slow worker may lose its claim and overlap with a second worker. Verify Vercel maxDuration and worker execution time.
+
+**Status:** function definitions reviewed; no code or SQL changed.
+
