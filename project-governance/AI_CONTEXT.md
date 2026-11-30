@@ -214,3 +214,20 @@ Owner supplied live trigger function definitions:
 
 Live metadata supplied by owner confirms: `payments_enqueue_paid_outbox` is AFTER UPDATE; `payments_set_updated_at` is BEFORE UPDATE; `payments_snapshot_fee` is BEFORE INSERT OR UPDATE. Combined with function definitions, outbox event is enqueued after transition into paid, with unique payment/event deduplication. Fee snapshot and updated_at logic run before write. Producer audit complete; worker still needs its own paid-state check. Next phase: PayFast ITN validation and trusted payment transition call chain.
 
+### PayFast ITN audit — 2026-11-30
+
+Reviewed current branch files `app/api/payfast/notify/route.ts`, `lib/payfast/config.ts`, `lib/payfast/signature.ts`, `lib/payfast/checkout.ts`, `lib/payments.ts`.
+Positive controls: merchant ID/signature/amount/server-validation checks; PayFast IP CIDR list matches current official docs; internal payment lookup; duplicate paid handling; authenticated customer-owned pending checkout; server-side signature creation; server-only environment secrets.
+Implementation queue:
+1. Repair failed-payment retry path: state map supports failed→processing, but checkout only permits pending and ITN only handles pending→processing before processing→paid.
+2. Enforce PayFast transaction ID consistency for non-paid states too.
+3. Explicit payment-status allowlist before writing ITN metadata or transitions.
+4. Limit body bytes/content type, reject duplicate keys, validate required fields/lengths.
+5. Use constant-time signature compare.
+6. Confirm trusted Vercel request IP header and any upstream proxy; do not accept untrusted client XFF.
+7. Require stored currency ZAR (or an explicit supported currency mapping); PayFast ITN example has no currency field.
+8. Add fetch timeout and review ITN maxDuration/synchronous outbox call.
+9. Validate configured callback URLs as trusted HTTPS origins and minimise personal data passed to PayFast.
+10. Establish maintenance owner/process for official PayFast IP ranges.
+No implementation, SQL, env, or deployment changes were made.
+
