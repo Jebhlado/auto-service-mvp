@@ -163,3 +163,10 @@ The owner approved proceeding with the three security priorities in this order: 
 | Database migration | Live schema and migration history are known to differ | Blocked — no SQL until baseline and dependencies reconciled and owner approves |
 
 **Current stage:** booking workflow specification. No migration has been applied, no code has been modified, and no build/test result is claimed.
+
+### Booking schema evidence update — 2026-11-30
+
+The owner supplied the live `public.bookings` column/type/nullability/default inventory. It confirms booking ownership, customer inputs, provider notes, quote fields and workflow timestamps are all stored on the same row. Defaults include generated UUID, initial `pending` status, creation timestamp, initial `pending` quote status, ZAR currency and zero callout fee.
+
+The inventory is useful for defining field ownership, but the constraints and trigger outputs were not included. Database enforcement remains unverified; the booking security migration remains blocked pending those results and function dependency review.
+
