@@ -254,3 +254,7 @@ Owner-authorised change on work/security-hardening, commit `796c0dfd09c17baec6d8
 
 Created `project-governance/PAYMENT_ATTEMPTS_DESIGN.md`, commit `fabde9c054500471c2d95661f4e4c7c3ee3ddcc6`. Proposal separates payment from each PayFast attempt, uses server-generated signed custom attempt correlation, authenticated customer begin-attempt RPC, service-role-only atomic ITN application, and preserves attempt history. Not executable SQL and not in active migration chain. Need full live payment_events definition/grants/RLS and reconcile baseline; owner decisions required for expiry window, retry cap, late success handling, custom field and migration approach. No live DB or Vercel changes.
 
+### Owner-approved PayFast retry policy — 2026-11-30
+
+Owner confirmed 30-minute attempt expiry, maximum five attempts per payment, and manual reconciliation for late success on expired/older attempts (no automatic parent-payment paid transition). After five attempts, block customer retries pending support/manual recovery. Recorded in `project-governance/PAYMENT_ATTEMPTS_DESIGN.md`. Still need live payment_events schema/constraints/indexes/RLS/grants before writing an executable migration and atomic attempt/ITN RPC. No live DB changes.
+
