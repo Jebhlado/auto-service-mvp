@@ -379,3 +379,16 @@ Read-only review of `work/security-hardening` on 2026-11-30:
 
 **Next:** inspect live payments trigger/function and its ACL, reconcile actual outbox producer to checked-in SQL, decide max-attempt/dead-letter/manual recovery policy, and add a paid-status guard in the trusted worker (ideally also at claim/processing boundary). No code or SQL changed.
 
+### K-036 — Live payment outbox producer trigger verified
+
+Owner supplied live Supabase trigger/function definitions on 2026-11-30:
+- `payments_enqueue_paid_outbox` invokes postgres-owned SECURITY DEFINER function `public.enqueue_paid_payment_outbox()`, with fixed `search_path = public`.
+- Function inserts `(NEW.id, 'payment_confirmed')` only when `NEW.status = 'paid'` and `OLD.status IS DISTINCT FROM 'paid'`; duplicate rows are ignored with `ON CONFLICT (payment_id, event_type) DO NOTHING`.
+- This confirms the live producer implements the expected transition-to-paid enqueue invariant.
+- `payments_set_updated_at` invokes a postgres-owned non-SECURITY-DEFINER timestamp function.
+- `payments_snapshot_fee` invokes postgres-owned SECURITY DEFINER `snapshot_payment_fee()` with fixed search_path. It preserves existing fee snapshots on status-only updates when amount is unchanged and an old fee percentage exists; otherwise it reads configured platform fee (default 15%, clamped 0–100) and calculates platform/provider amounts.
+
+**Assessment:** producer-side outbox enqueue is sound based on supplied function definition. It does not replace the worker's independent payment-status verification. The worker gap remains: it omits payment.status and can progress a confirmed booking without explicitly proving paid state.
+
+**Evidence still needed:** trigger timing/events (BEFORE/AFTER and INSERT/UPDATE) for all three triggers; the supplied output contains names and function definitions but not trigger event metadata. Also verify the live payment transition RPC and fee snapshot trigger timing before changing payment logic.
+
