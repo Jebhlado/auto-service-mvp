@@ -70,7 +70,7 @@ Before a new attempt can start:
 - an expired attempt's later ITN must not auto-complete the parent payment;
 - repeated retries must be rate-limited and capped to reduce abuse and PayFast merchant noise.
 
-Suggested initial policy for owner review: one active attempt per payment, 30-minute attempt lifetime, and a conservative retry cap (for example five attempts per payment) with manual support recovery after exhaustion. These values are recommendations, not approved business rules.
+**Owner-approved policy (2026-11-30):** one active attempt per payment; 30-minute attempt lifetime; maximum five attempts per payment; late success for an expired/older attempt is flagged for manual reconciliation and must not automatically mark the parent payment paid. After five attempts, block further customer checkout attempts and route the case to support/manual recovery.
 
 ## 6. RPC and privilege boundaries
 
@@ -117,11 +117,14 @@ Store only payment references and operational metadata needed for reconciliation
 
 ## 10. Approval required
 
-This is a design proposal, not executable SQL. Owner approval is required for:
-- attempt expiry duration;
-- maximum retry count and manual recovery;
-- late-success handling for an expired/older attempt;
+This is a design proposal, not executable SQL. Owner-approved policy decisions:
+- 30-minute attempt expiry;
+- maximum five attempts per payment;
+- late success for expired/older attempts requires manual reconciliation.
+
+Still requiring technical verification/approval:
 - final PayFast custom field choice;
+- exact stale-attempt expiry implementation and concurrency semantics;
 - migration deployment approach, given the incomplete repository payment-schema baseline.
 
 No live database or Vercel configuration has been changed.
