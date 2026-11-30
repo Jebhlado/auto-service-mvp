@@ -198,3 +198,5 @@ Payment outbox ACL/index evidence update — 2026-11-30:
 - The requested constraints query result was not included in the owner's response; CHECK/FK constraints remain unverified. Review index overlap with query plans before changing indexes.
 - Paid-state enforcement, retry cap/dead-letter, lease/runtime fit and worker call paths remain outstanding.
 
+Payment outbox constraint evidence — 2026-11-30: live constraints confirm status is restricted to pending/processing/processed; payment_id references payments(id) ON DELETE CASCADE; primary key on outbox ID; UNIQUE(payment_id,event_type). No maximum-attempt constraint was shown. Payment deletion cascades to outbox records, which must be considered in financial/audit retention. Paid-state enforcement, retry/dead-letter policy, producer review and table RLS/grants remain outstanding.
+
