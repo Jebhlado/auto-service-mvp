@@ -215,3 +215,29 @@ This establishes that the query found no triggers visible through that informati
 
 **Required:** inspect relevant RPC definitions and all booking write paths; determine whether timestamps/audit history are handled elsewhere. Do not add triggers by assumption before mapping current behaviour.
 
+### K-027 — Quote approval RPC reviewed; hardening gaps identified
+
+Owner supplied the live definition of `public.approve_quote_and_create_payment(p_booking_id uuid)` on 2026-11-30.
+
+**Positive controls observed in the supplied function:**
+- `SECURITY DEFINER` with an explicit `search_path = public`.
+- Requires non-null `auth.uid()`.
+- Selects the booking by both booking ID and `customer_id = auth.uid()`, with `FOR UPDATE`.
+- Requires booking status `confirmed`.
+- Requires quote status to be `quote_sent` or `quote_approved`.
+- Requires a positive `quote_total`.
+- Calculates platform fee/provider amount server-side and checks configured fee percentage is between 0 and 100.
+- Locks an existing payment row and rejects an amount mismatch rather than silently changing the amount.
+- Creates a payment and `payment_created` event when none exists.
+- Marks a sent quote approved and timestamps it; does not start the job before payment confirmation.
+
+**Gaps requiring verification/remediation design:**
+1. The quote-status test uses `NOT IN` without an explicit NULL guard. In PL/pgSQL, a NULL condition is not true, so a NULL `quote_status` can bypass this rejection check. Use an explicit allowlist predicate that rejects NULL (for example, `IS DISTINCT FROM` checks or a positive allowlist condition).
+2. Existing payment reuse checks only `amount`. It does not visibly compare currency, customer, provider, platform fee, provider amount, quote version or payment status. Determine the intended retry/requote policy and validate all immutable payment identity/amount fields before reusing it.
+3. The function accepts `quote_approved` as a repeat-call state. This can support idempotent retries, but must be paired with a unique payment-per-booking guarantee and a clear rule preventing a changed quote from being silently treated as the already-approved quote.
+4. Fee configuration is cast from JSON text to numeric. Malformed configuration raises an exception; confirm this is acceptable and operationally monitored. The function permits 0% and 100%, while the owner-approved commercial baseline is 15%; decide whether admin-configured deviations are intentionally allowed and audited.
+5. The function returns the full `payments` row. Confirm its EXECUTE grants and ensure the caller is entitled to every returned column; consider returning a restricted result if payment rows contain internal fields.
+6. Review the function owner, EXECUTE grants, table privileges under SECURITY DEFINER, payment uniqueness/constraints, and any triggers/functions invoked by payment inserts. The supplied definition alone does not prove these surrounding controls.
+
+**Status:** source definition reviewed; no function changed and no SQL applied. Treat this as a focused hardening item, not proof that the RPC is exploitable in production.
+
