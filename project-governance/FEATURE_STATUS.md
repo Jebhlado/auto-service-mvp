@@ -264,3 +264,5 @@ Payment attempt policy — owner-approved 2026-11-30:
 - attempt cap exhaustion: block further checkout and require support/manual recovery.
 Recorded in `PAYMENT_ATTEMPTS_DESIGN.md`. Implementation pending live payment_events schema reconciliation and migration review.
 
+payment_events grants evidence — 2026-11-30: authenticated has SELECT only; service_role and postgres have full listed table privileges. Direct event writes by authenticated clients are not granted. RLS SELECT exposure still needs policy review; columns, constraints and indexes remain outstanding before migration design is final.
+
