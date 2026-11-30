@@ -188,3 +188,5 @@ Payment integrity evidence update — 2026-11-30:
 - Live `approve_quote_and_create_payment(uuid)` is owned by `postgres`, SECURITY DEFINER, with EXECUTE granted to `authenticated` and `service_role`; PUBLIC EXECUTE was not shown in the returned ACL.
 - One-payment-per-booking uniqueness is database-enforced. Existing-payment identity/currency/fee/status consistency and the previously identified NULL quote-status condition still require review.
 
+Payment transition RPC ACL update — 2026-11-30: owner supplied live ACL showing `transition_payment` is owned by postgres, SECURITY DEFINER, and executable only by postgres and `service_role`. No authenticated/anon/PUBLIC EXECUTE grant was shown. Direct invocation by ordinary authenticated users is therefore blocked by the reported function ACL. Continue verifying service-role call sites, server-only secret handling, enum parity and outbox RPCs.
+
