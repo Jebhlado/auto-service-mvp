@@ -492,3 +492,15 @@ Owner supplied live table grants on 2026-11-30:
 
 **Assessment:** ordinary authenticated clients cannot directly insert, update or delete payment event rows through table grants. This supports the intended audit-event write boundary. Confirm RLS is enabled and inspect SELECT policies because authenticated has SELECT. Still require columns, constraints, indexes and RLS policy output before finalising the payment-attempt migration and RPC contract. No database changes.
 
+
+### K-045 — Live payment_events schema and participant-read exposure (2026-11-30)
+
+Owner supplied the live `public.payment_events` columns, constraints, indexes, RLS policy and previously reported grants.
+
+Confirmed columns: UUID primary key; required `payment_id`; required enum `event_type` (`payment_event_type`); nullable `payfast_reference`; required JSONB `payload` defaulting to `{}`; and required `created_at` defaulting to `now()`. The payment FK uses ON DELETE RESTRICT. Indexes exist on payment_id, event_type and created_at DESC, in addition to the primary key.
+
+RLS policy `payment_events_read` grants SELECT visibility to authenticated users when the linked payment belongs to them as customer/provider, or `is_admin()` is true. Previously supplied grants show authenticated SELECT only; service_role and postgres have broader privileges. No INSERT/UPDATE/DELETE policy was returned.
+
+**Security concern:** the SELECT policy exposes every column of an eligible event row, including the complete `payload` JSONB. The current ITN route appears to write curated fields (reason, PayFast transaction ID, status and amount fields), but all event producers and live RPC payload construction must be inspected before concluding that payload contents are safe for customer/provider visibility. Consider separating private raw provider payload/diagnostics from participant-visible event summaries, or exposing a restricted view/RPC.
+
+**Remaining evidence:** obtain the live enum labels for `payment_event_type` and `payment_status`; inspect all event insert paths and the full live `transition_payment` function body; determine whether RLS is enabled and whether FORCE RLS applies to payment_events. Do not apply SQL or change grants/policies without explicit owner approval.
