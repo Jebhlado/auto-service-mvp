@@ -273,3 +273,13 @@ Owner supplied live `public.payment_events` inventory:
 - Grants previously supplied: authenticated SELECT only; service_role/postgres broad privileges.
 
 Security implication: authenticated participants can read all columns on matching event rows, including payload JSONB. Current ITN route writes curated payload fields, but inspect every producer and live transition_payment function before asserting payload safety. Consider private raw payload storage and participant-safe event summaries. Need enum labels for payment_event_type/payment_status, RLS enabled/FORCE RLS state, and full live transition_payment definition. No SQL, grant, policy or application changes have been made for this finding.
+
+
+### Payment enum/RLS verification — 2026-11-30
+
+Owner supplied live enum values:
+- `payment_status`: pending, processing, paid, failed, cancelled, partially_refunded, refunded, disputed, chargeback, chargeback_reversed.
+- `payment_event_type`: payment_created, payment_pending, payment_processing, payment_completed, payment_failed, payment_cancelled, refund_requested, refund_completed, partial_refund_completed, dispute_opened, dispute_resolved, chargeback_opened, chargeback_reversed, provider_payout_pending, provider_payout_completed, provider_payout_reversed.
+- `payment_events` RLS enabled=true, FORCE RLS=false.
+
+Compared against current `lib/payments.ts` on `work/security-hardening`, both application unions match the live enum labels, and the status-to-event map maps paid to `payment_completed`. No enum mismatch found. RLS enabled without FORCE is not automatically a defect; privileged owners/BYPASSRLS/service-role execution must be reviewed separately. Continue to inspect complete live `transition_payment` and every payload producer because authenticated participants can SELECT all columns on eligible payment_events rows, including JSONB payload. No DB/app changes made.
