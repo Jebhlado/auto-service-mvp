@@ -166,3 +166,7 @@ Live `public.approve_quote_and_create_payment(uuid)` definition supplied by owne
 
 Potential NULL bug: `IF quote_status NOT IN ('quote_sent','quote_approved')` does not reject NULL because the expression evaluates NULL and PL/pgSQL IF does not enter the branch. Harden with an explicit non-NULL allowlist. Also verify payment unique constraint, existing payment currency/customer/provider/fee/status consistency, quote revision policy, RPC ACL/owner and returned payment columns. No implementation or SQL changes authorised/performed.
 
+### Payment schema evidence — 2026-11-30
+
+Owner supplied the live `public.payments` column inventory. Fields include booking/customer/provider IDs, currency, amount, platform fee, provider amount, refunded amount, enum status, PayFast identifiers, lifecycle timestamps, metadata and fee snapshot fields. The column output alone does not prove unique payment-per-booking enforcement, foreign keys, amount constraints, status enum values, grants/RLS or quote-approval RPC ACL/ownership. Obtain those results before deciding payment idempotency changes.
+
