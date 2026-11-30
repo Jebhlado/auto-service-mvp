@@ -148,3 +148,18 @@ Marketing execution begins immediately after application launch readiness. Build
 | Customer support operations | Approved; implementation/evidence outstanding |
 | Owner go-live sign-off | Outstanding |
 
+## 7. Active security audit — 2026-11-30
+
+The owner approved proceeding with the three security priorities in this order: booking security, PayFast hardening, then payment outbox integrity. This is an audit/remediation plan; no application or database changes are recorded as completed.
+
+| Workstream | Current evidence | Status / next step |
+|---|---|---|
+| Booking table grants/RLS | Live grants and policies supplied by owner; authenticated has broad INSERT/SELECT/UPDATE privileges across booking columns | High priority — map constraints, triggers, defaults and exact effective role access |
+| Booking application write paths | Customer, provider, admin and outbox direct writes inspected on `work/security-hardening` | In progress — build field-permission/state-transition matrix |
+| Duplicate booking creation path | Two server actions found in `app/provider/actions.ts` and `app/providers/[providerId]/actions.ts` | Verification required — trace callers before retiring legacy code |
+| Admin booking transitions | Direct authenticated-client updates found for several admin transitions | Include in RPC/permission design |
+| PayFast hardening | Prior ITN controls exist; current detailed code/live proxy and IP validation not yet re-audited in this workstream | Next after booking security |
+| Payment outbox integrity | Existing claim-token/retry worker inspected; payment status, RPC parity and delivery failure windows still need verification | Third priority |
+| Database migration | Live schema and migration history are known to differ | Blocked — no SQL until baseline and dependencies reconciled and owner approves |
+
+**Current stage:** booking workflow specification. No migration has been applied, no code has been modified, and no build/test result is claimed.
