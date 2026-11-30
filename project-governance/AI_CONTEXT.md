@@ -170,3 +170,7 @@ Potential NULL bug: `IF quote_status NOT IN ('quote_sent','quote_approved')` doe
 
 Owner supplied the live `public.payments` column inventory. Fields include booking/customer/provider IDs, currency, amount, platform fee, provider amount, refunded amount, enum status, PayFast identifiers, lifecycle timestamps, metadata and fee snapshot fields. The column output alone does not prove unique payment-per-booking enforcement, foreign keys, amount constraints, status enum values, grants/RLS or quote-approval RPC ACL/ownership. Obtain those results before deciding payment idempotency changes.
 
+### Payment constraint and RPC ACL findings — 2026-11-30
+
+Owner supplied live evidence confirming UNIQUE(`payments.booking_id`), positive amount, non-negative fee/provider amount, fee-plus-provider equality and refunded amount bounds. Payment FKs to booking/customer/provider use ON DELETE RESTRICT. The quote-approval function is owned by postgres, SECURITY DEFINER, and EXECUTE is granted to authenticated and service_role; PUBLIC was not listed in the ACL. This is a useful idempotency backstop, but still validate existing payment identity, currency, fee snapshot and status; review service_role execution intent and SECURITY DEFINER dependencies. The potential NULL quote_status logic issue remains open.
+
