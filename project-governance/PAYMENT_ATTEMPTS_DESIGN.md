@@ -235,3 +235,15 @@ Still required:
 - Reconcile outbox retry/dead-letter/cron cadence separately; do not bundle unrelated Vercel schedule changes into the payment-attempt migration.
 
 No executable SQL, active migration, app code, production configuration or live database change is authorised or included in this proposal.
+
+
+### Owner approval — individual checkout cancellation semantics (2026-11-30)
+
+Owner approved the proposed behaviour:
+- A browser redirect to PayFast cancel_url is presentation/navigation only and is not payment evidence; it must not directly mutate parent payment status.
+- Keep the current attempt open until a verified gateway ITN outcome is processed or the 30-minute attempt expiry is reached.
+- A verified cancellation outcome closes only the matching attempt. Parent payment remains/reverts to retryable `failed` only when that attempt is still the current attempt and no newer active attempt exists.
+- Expiry processing closes the overdue attempt and makes the parent payment retryable where the payment obligation remains active.
+- The actual payment/booking obligation cancellation remains a separate customer/provider/admin workflow and must not be conflated with cancelling a single PayFast checkout attempt.
+
+This decision is approved for design; implementation still requires migration-baseline reconciliation and separate explicit approval for database changes.
