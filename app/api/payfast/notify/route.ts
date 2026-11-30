@@ -662,7 +662,8 @@ export async function POST(
      */
 
     if (
-      payment.status === "pending"
+      payment.status === "pending" ||
+      payment.status === "failed"
     ) {
       
     const {
