@@ -231,3 +231,14 @@ Implementation queue:
 10. Establish maintenance owner/process for official PayFast IP ranges.
 No implementation, SQL, env, or deployment changes were made.
 
+### PayFast Batch 1 implementation status — 2026-11-30
+
+Owner authorised application edits on `work/security-hardening`.
+Commits:
+- `lib/payfast/signature.ts`: 48e99e1de3924f61108f53907e4a9ff305ced3d2
+- `app/api/payfast/notify/route.ts`: 819be431421738e2c176d6a606768caddfa3cb55, followed by corrective commits 4a631e6c3847252fbc235050af9d49773acd6b40, 7a37a21c1b505941e8972ec095f750a0be1fd5dc, 972e765cc0f1626746e8b884b17a1dc610e2b529.
+
+Implemented: constant-time signature comparison; bounded form body; content-type, duplicate key, parameter count and length checks; UUID/transaction ID formats; COMPLETE/CANCELLED allowlist; ZAR currency; integer-cent amount comparison; 10s PayFast validation timeout; Node runtime/maxDuration; X-Real-IP preference and conservative XFF fallback; failed→processing transition before paid in ITN.
+
+Important remaining blocker: checkout currently allows only pending payments, so customer retry is not fully functional. Need live `transition_payment` function body, payment_events behavior and current retry UX to design attempt-safe retry. Do not clear or replace PayFast references without durable attempt history/correlation. Build/lint/tsc/tests have not been run; changes are GitHub commits only. No DB/config/deployment changes.
+
