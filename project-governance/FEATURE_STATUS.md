@@ -182,3 +182,9 @@ Hardening items identified: NULL quote-status bypass risk from `NOT IN`; existin
 
 Payment schema evidence update — 2026-11-30: owner supplied the live `public.payments` column inventory. It confirms payment identity/ownership, ZAR currency, monetary split fields, payment status enum, PayFast references, lifecycle timestamps, metadata and commission snapshot fields. The output does not establish uniqueness on `booking_id`, foreign keys, amount constraints, enum values, table grants/RLS or quote-approval function permissions. Those checks remain outstanding.
 
+Payment integrity evidence update — 2026-11-30:
+- Live `payments` constraints confirm UNIQUE(`booking_id`), positive payment amount, non-negative platform/provider amounts, fee-plus-provider equality, and refunded amount bounds.
+- Payment booking/customer/provider foreign keys use ON DELETE RESTRICT.
+- Live `approve_quote_and_create_payment(uuid)` is owned by `postgres`, SECURITY DEFINER, with EXECUTE granted to `authenticated` and `service_role`; PUBLIC EXECUTE was not shown in the returned ACL.
+- One-payment-per-booking uniqueness is database-enforced. Existing-payment identity/currency/fee/status consistency and the previously identified NULL quote-status condition still require review.
+
