@@ -257,3 +257,10 @@ Payment-attempt architecture proposal — 2026-11-30:
 - Defines `payment_attempts`, customer-owned begin-attempt RPC, service-role-only atomic ITN RPC, signed custom attempt ID, attempt lifecycle, expiry/retry controls, and regression tests.
 - Design only. No executable SQL or active migration added because the repository migration chain does not yet define the authoritative payments base schema. Await full payment_events schema and owner approval of policy choices.
 
+Payment attempt policy — owner-approved 2026-11-30:
+- attempt expiry: 30 minutes;
+- maximum attempts per payment: 5;
+- late success on expired/older attempt: manual reconciliation; never automatically mark parent payment paid;
+- attempt cap exhaustion: block further checkout and require support/manual recovery.
+Recorded in `PAYMENT_ATTEMPTS_DESIGN.md`. Implementation pending live payment_events schema reconciliation and migration review.
+
