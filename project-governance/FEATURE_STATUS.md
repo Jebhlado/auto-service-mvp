@@ -252,3 +252,8 @@ Outbox worker paid-state guard implemented — 2026-11-30:
 - Commit: `796c0dfd09c17baec6d8de46eeb92a1b6d5c2755`.
 - No maximum attempts/dead-letter policy yet; daily cron remains mismatched with one-hour retry backoff. SQL and Vercel schedule changes not made.
 
+Payment-attempt architecture proposal — 2026-11-30:
+- `project-governance/PAYMENT_ATTEMPTS_DESIGN.md` created (commit `fabde9c054500471c2d95661f4e4c7c3ee3ddcc6`).
+- Defines `payment_attempts`, customer-owned begin-attempt RPC, service-role-only atomic ITN RPC, signed custom attempt ID, attempt lifecycle, expiry/retry controls, and regression tests.
+- Design only. No executable SQL or active migration added because the repository migration chain does not yet define the authoritative payments base schema. Await full payment_events schema and owner approval of policy choices.
+
