@@ -467,3 +467,9 @@ Commit: `796c0dfd09c17baec6d8de46eeb92a1b6d5c2755`.
 
 **Remaining:** the existing outbox schema has no dead-letter status and the worker has no maximum-attempt cap. Do not silently mark poison events processed. Add a controlled dead-letter/manual recovery model through a reviewed database migration and operational alerting. Cron cadence remains daily while backoff caps at one hour; this is a reliability mismatch and requires Vercel plan-aware schedule change. No SQL/deployment changes made.
 
+### K-042 — Payment attempt design documented; migration awaits schema reconciliation and owner policy approval
+
+Added `project-governance/PAYMENT_ATTEMPTS_DESIGN.md` (commit `fabde9c054500471c2d95661f4e4c7c3ee3ddcc6`). The proposal separates parent payment from individual PayFast attempts, introduces server-generated signed attempt correlation, authenticated customer attempt creation, service-role-only atomic ITN application, stale-attempt handling and immutable attempt history.
+
+No executable migration was added to the active migration chain. The repository migration README confirms the payments base schema is not reconstructed in the ordered chain. Before executable SQL, inspect full live `payment_events` schema/enum/grants/RLS and reconcile the deployment baseline. Owner must approve expiry, retry cap, late-success policy and migration approach. No database or Vercel changes made.
+
