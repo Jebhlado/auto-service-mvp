@@ -473,3 +473,13 @@ Added `project-governance/PAYMENT_ATTEMPTS_DESIGN.md` (commit `fabde9c054500471c
 
 No executable migration was added to the active migration chain. The repository migration README confirms the payments base schema is not reconstructed in the ordered chain. Before executable SQL, inspect full live `payment_events` schema/enum/grants/RLS and reconcile the deployment baseline. Owner must approve expiry, retry cap, late-success policy and migration approach. No database or Vercel changes made.
 
+### K-043 — Owner approved PayFast payment attempt policy
+
+On 2026-11-30 the owner approved:
+- 30-minute checkout-attempt lifetime;
+- maximum five attempts per payment;
+- late success for an expired/older attempt is sent to manual reconciliation and must not automatically mark the parent payment paid;
+- after five attempts, further customer checkout attempts are blocked pending support/manual recovery.
+
+Recorded in `project-governance/PAYMENT_ATTEMPTS_DESIGN.md`. Implementation remains gated on payment_events schema/ACL/RLS reconciliation and a reviewed atomic RPC/migration. No live DB changes.
+
