@@ -186,3 +186,7 @@ Critical item: claim does not visibly verify the linked payment is `paid`; prior
 
 Owner supplied ACLs confirming all three outbox RPCs are postgres-owned SECURITY DEFINER functions executable only by postgres and `service_role`; no authenticated, anon or PUBLIC grants shown. Indexes confirmed: partial claim index (available_at, created_at) for pending/processing; partial pending index (available_at, created_at) for status <> processed; unique (payment_id, event_type); primary key on id. The constraint query output was not supplied, so do not infer CHECK/FK constraints. Review index overlap using query plans. Paid-state invariant, retry cap/dead-letter, lease/runtime fit and trusted call paths remain open.
 
+### Payment outbox constraints — 2026-11-30
+
+Live constraints supplied by owner: status CHECK allows pending, processing, processed; payment_id FK references payments(id) ON DELETE CASCADE; primary key on id; UNIQUE(payment_id,event_type). No max-attempt constraint shown. Payment deletion cascades to outbox entries; assess retention/audit implications. Continue verifying paid-state invariant, retry/dead-letter policy, producer function, table RLS/grants and lease/runtime fit. No implementation changes made.
+
