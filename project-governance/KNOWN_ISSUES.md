@@ -197,3 +197,13 @@ Defaults reported: `id = gen_random_uuid()`, `status = 'pending'`, `created_at =
 
 **Important evidence gap:** this output did not include the requested `pg_constraint` or `information_schema.triggers` results. It therefore does not establish status/quote CHECK constraints, foreign keys, uniqueness, trigger enforcement or timestamp protections. Keep migration design blocked until those are inspected.
 
+### K-025 — Booking status CHECK constraint confirmed
+
+Owner supplied the live `pg_constraint` output for `public.bookings` on 2026-11-30. The table has:
+- CHECK constraint `bookings_status_check`, allowing exactly `pending`, `confirmed`, `in_progress`, `completed`, `closed`, `rejected`, `cancelled`.
+- Foreign key `customer_id → profiles(id)` with `ON DELETE CASCADE`.
+- Foreign key `provider_id → provider_profiles(user_id)` with `ON DELETE CASCADE`.
+- Primary key on `id`.
+
+This CHECK constraint validates membership in the status list only. It does not enforce who may transition a booking, which transition is valid from its current state, or whether associated timestamps/quote fields are consistent. No quote-status CHECK constraint appeared in the supplied result. Trigger output is still outstanding.
+
