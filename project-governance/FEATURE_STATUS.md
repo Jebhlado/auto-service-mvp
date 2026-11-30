@@ -180,3 +180,5 @@ Owner supplied the live definition of `approve_quote_and_create_payment(uuid)`. 
 
 Hardening items identified: NULL quote-status bypass risk from `NOT IN`; existing-payment reuse validates amount only; unique payment-per-booking and RPC EXECUTE/return-column permissions need verification; fee-setting cast/allowed range needs review. Function owner, ACL, payment constraints and dependencies remain unverified. No SQL or code changes made.
 
+Payment schema evidence update — 2026-11-30: owner supplied the live `public.payments` column inventory. It confirms payment identity/ownership, ZAR currency, monetary split fields, payment status enum, PayFast references, lifecycle timestamps, metadata and commission snapshot fields. The output does not establish uniqueness on `booking_id`, foreign keys, amount constraints, enum values, table grants/RLS or quote-approval function permissions. Those checks remain outstanding.
+
