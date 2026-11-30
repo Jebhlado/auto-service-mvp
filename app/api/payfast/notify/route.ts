@@ -82,19 +82,17 @@ function isValidPayfastIp(ip: string): boolean {
 function getRequestIp(
   request: NextRequest
 ): string | null {
-  const forwardedFor =
-    request.headers.get("x-forwarded-for");
+  // Vercel sets X-Real-IP at its ingress. Prefer it over the
+  // forwarding chain, which can contain multiple proxy entries.
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
 
-  if (forwardedFor) {
-    return forwardedFor
-      .split(",")[0]
-      .trim();
-  }
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (!forwardedFor) return null;
 
-  const realIp =
-    request.headers.get("x-real-ip");
-
-  return realIp?.trim() || null;
+  const entries = forwardedFor.split(",").map((entry) => entry.trim());
+  if (entries.length !== 1 || !entries[0]) return null;
+  return entries[0];
 }
 
 
