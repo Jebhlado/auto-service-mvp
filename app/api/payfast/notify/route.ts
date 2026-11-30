@@ -160,7 +160,7 @@ async function readBoundedBody(request: NextRequest): Promise<string> {
 
 function parseAmountCents(value: string | number): number | null {
   const normalized = String(value).trim();
-  if (!/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(normalized)) return null;
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(normalized)) return null;
   const [whole, fraction = ""] = normalized.split(".");
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   return Number.isSafeInteger(cents) ? cents : null;
