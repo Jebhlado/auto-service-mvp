@@ -200,3 +200,11 @@ Payment outbox ACL/index evidence update — 2026-11-30:
 
 Payment outbox constraint evidence — 2026-11-30: live constraints confirm status is restricted to pending/processing/processed; payment_id references payments(id) ON DELETE CASCADE; primary key on outbox ID; UNIQUE(payment_id,event_type). No maximum-attempt constraint was shown. Payment deletion cascades to outbox records, which must be considered in financial/audit retention. Paid-state enforcement, retry/dead-letter policy, producer review and table RLS/grants remain outstanding.
 
+Outbox application/producer audit — 2026-11-30:
+- Worker source confirms it does not select/check payment.status before progressing a confirmed booking to in_progress.
+- Worker does conditional booking status update, uses claim token for completion/retry, and idempotency keys for customer/provider notifications.
+- Exponential retry delay is capped at one hour, but there is no maximum-attempt/dead-letter policy in the worker.
+- Vercel cron has maxDuration 60 seconds and runs once daily at 03:00. ITN also invokes worker synchronously. Daily cron is too infrequent for 30-second-to-one-hour retry delays.
+- Checked-in PaymentProcessingOutbox SQL shows payment AFTER UPDATE trigger enqueues only when status transitions into paid; claim ownership SQL shows 10-minute lease. Live owner-provided RPC definition confirms 10-minute lease. Base SQL file has older 2-minute value and is not current proof.
+- Next: verify live payments trigger/function/ACL, then design paid guard, retry exhaustion handling, and suitable cron frequency. No app or DB changes made.
+
