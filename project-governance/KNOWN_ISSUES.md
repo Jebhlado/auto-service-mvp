@@ -504,3 +504,17 @@ RLS policy `payment_events_read` grants SELECT visibility to authenticated users
 **Security concern:** the SELECT policy exposes every column of an eligible event row, including the complete `payload` JSONB. The current ITN route appears to write curated fields (reason, PayFast transaction ID, status and amount fields), but all event producers and live RPC payload construction must be inspected before concluding that payload contents are safe for customer/provider visibility. Consider separating private raw provider payload/diagnostics from participant-visible event summaries, or exposing a restricted view/RPC.
 
 **Remaining evidence:** obtain the live enum labels for `payment_event_type` and `payment_status`; inspect all event insert paths and the full live `transition_payment` function body; determine whether RLS is enabled and whether FORCE RLS applies to payment_events. Do not apply SQL or change grants/policies without explicit owner approval.
+
+
+### K-046 — Payment enum parity and payment_events RLS mode confirmed (2026-11-30)
+
+Owner supplied live enum labels and RLS flags:
+- `payment_status`: pending, processing, paid, failed, cancelled, partially_refunded, refunded, disputed, chargeback, chargeback_reversed.
+- `payment_event_type`: payment_created, payment_pending, payment_processing, payment_completed, payment_failed, payment_cancelled, refund_requested, refund_completed, partial_refund_completed, dispute_opened, dispute_resolved, chargeback_opened, chargeback_reversed, provider_payout_pending, provider_payout_completed, provider_payout_reversed.
+- `payment_events`: RLS enabled = true; FORCE RLS = false.
+
+Compared with `lib/payments.ts` on `work/security-hardening`, the application `PaymentStatus` values and `PaymentEventType` union match the live enum labels, including `partially_refunded` and `partial_refund_completed`. The status-to-event mapping also uses `payment_completed` for paid. No enum-name mismatch is evidenced by this comparison.
+
+RLS is enabled but not forced. This is not by itself a vulnerability: table owners and BYPASSRLS roles can bypass ordinary RLS semantics, and service_role is intentionally privileged. Verify actual function owners, execution roles and grants for any SECURITY DEFINER path; do not rely on FORCE RLS as a substitute for correct privileged-function checks.
+
+Still outstanding: full live `transition_payment` body and every event producer/payload; determine whether any participant-readable payload contains internal or personal data. No SQL or application changes made.
