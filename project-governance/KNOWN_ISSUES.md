@@ -541,3 +541,14 @@ Event payload exposure: the current ITN route passes curated payload fields (rea
 **Required remediation design:** replace the multi-call ITN write sequence with a single service-role-only atomic RPC that locks and validates the payment and specific attempt, verifies expected amount/currency and transaction identity, applies the permitted state transition, records a participant-safe event, updates the payment transaction reference, and relies on the paid trigger to enqueue the outbox. Expired/older attempts must be recorded for manual reconciliation and must not automatically mark the parent payment paid. Make duplicate ITNs idempotent under concurrent delivery. Add a deliberate private/raw provider-payload strategy if raw diagnostics are needed.
 
 No code, SQL, grants, RLS, Vercel configuration or deployment changes were made during this review. Build/lint/tsc/tests have not been run.
+
+
+### K-048 — Payment attempt design refined; cancellation semantics and migration baseline remain blocked (2026-11-30)
+
+The detailed proposal is in `project-governance/PAYMENT_ATTEMPTS_DESIGN.md` commit `536ba6b93c42b21ca623c994ba7b0d1c8cbc21f0`. It defines a payment-attempt child table, amount/currency snapshots, attempt sequence and cap, one active attempt, 30-minute expiry, row-lock ordering, current-attempt-only completion, duplicate idempotency, stale/late manual review, participant-safe event payloads, and one atomic service-role ITN RPC.
+
+Official PayFast ITN documentation confirms custom string fields `custom_str1`–`custom_str5` are returned to the merchant in the ITN. Proposed `custom_str1` will carry the database-generated attempt UUID, included in the signed checkout fields. Sandbox round-trip/signature verification remains a release prerequisite. Source: https://developers.payfast.co.za/docs/itn-instant-transaction-notification/
+
+**Owner decision required:** cancellation semantics for an individual once-off checkout attempt. Recommended: browser cancel_url is not payment evidence and must not mutate payment status; leave attempt open until verified ITN outcome or 30-minute expiry. A verified gateway cancellation should close only the matching current attempt, and parent payment should become retryable only if no newer active attempt exists. Confirm before implementation.
+
+**Migration blocker:** ordered migration chain does not reconstruct authoritative payments, payment_events, outbox and notifications base schema. Need schema-only export from a reconciled non-production Supabase environment, object-by-object reconciliation against existing ordered migrations and standalone SQL, clean-database replay, and staging schema diff. Do not add executable payment migration or run production SQL before this is completed and separately approved.
