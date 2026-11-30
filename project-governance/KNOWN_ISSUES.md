@@ -207,3 +207,11 @@ Owner supplied the live `pg_constraint` output for `public.bookings` on 2026-11-
 
 This CHECK constraint validates membership in the status list only. It does not enforce who may transition a booking, which transition is valid from its current state, or whether associated timestamps/quote fields are consistent. No quote-status CHECK constraint appeared in the supplied result. Trigger output is still outstanding.
 
+### K-026 — No booking triggers returned by live trigger inventory
+
+Owner ran the `information_schema.triggers` query for `public.bookings` on 2026-11-30; Supabase returned “Success. No rows returned”.
+
+This establishes that the query found no triggers visible through that information-schema view for the bookings table. It does not rule out enforcement through constraints, RPC functions, rules, or application logic. The absence of triggers means we must not assume automatic booking timestamp maintenance, transition auditing or field-protection triggers exist.
+
+**Required:** inspect relevant RPC definitions and all booking write paths; determine whether timestamps/audit history are handled elsewhere. Do not add triggers by assumption before mapping current behaviour.
+
