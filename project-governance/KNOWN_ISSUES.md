@@ -273,3 +273,26 @@ Owner supplied live results on 2026-11-30.
 
 This closes the specific evidence gap about one-payment-per-booking uniqueness and the function's owner/EXECUTE ACL. It does not close the broader booking-write audit.
 
+### K-030 — Payment transition RPC caller authorization must be verified
+
+Owner supplied the live definition of `public.transition_payment(p_payment_id uuid, p_new_status payment_status, p_payfast_reference text, p_payload jsonb)` on 2026-11-30.
+
+**Positive controls observed:**
+- SECURITY DEFINER with explicit `search_path = public`.
+- Locks the target payment row with `FOR UPDATE`.
+- Enforces an explicit payment status transition map.
+- Updates lifecycle timestamps and `updated_at`.
+- Records a payment event in the same function transaction.
+- Returns the updated payment row.
+
+**High-risk observation:** the function body contains no `auth.uid()`, role check, booking/customer/provider ownership check, or explicit proof that a PayFast notification has been validated. The function therefore relies on its EXECUTE ACL and trusted caller paths for authorization. Because it is SECURITY DEFINER, the ACL is a critical security boundary.
+
+**Additional verification required:**
+- Inspect function owner and EXECUTE ACL; determine whether `authenticated`, `anon`, `service_role` or PUBLIC can execute it.
+- Search all application/edge/cron callers and ensure only the trusted PayFast ITN/backend path can request externally driven payment transitions.
+- Verify enum labels against the function and application state machine. The supplied function uses `partially_refunded`; previously reviewed application state documentation used `partial_refunded`. Resolve the exact live enum spelling and caller mapping before changes.
+- Validate/limit caller-supplied `p_payload` size and contents; ensure secrets, credentials and unnecessary personal data are not recorded.
+- Verify that the function is not exposed to a caller that can set arbitrary target statuses without the required evidence.
+
+**Status:** security concern identified; exploitability depends on ACL and call graph, neither supplied yet. No code or SQL changed.
+
