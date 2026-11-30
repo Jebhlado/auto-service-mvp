@@ -201,3 +201,12 @@ Read-only review on `work/security-hardening`:
 - Verify live payments trigger/function/ACL and ITN route max duration; plan max-attempt/dead-letter/manual recovery and a more frequent cron.
 - No app code, SQL, deployment or config changed during this audit.
 
+### Live payments trigger findings — 2026-11-30
+
+Owner supplied live trigger function definitions:
+- `payments_enqueue_paid_outbox` → postgres-owned SECURITY DEFINER `enqueue_paid_payment_outbox()`, fixed search_path public. Enqueues payment_confirmed only when NEW.status='paid' and OLD.status is distinct from paid; ON CONFLICT(payment_id,event_type) DO NOTHING.
+- `payments_set_updated_at` → postgres-owned ordinary trigger function updates updated_at.
+- `payments_snapshot_fee` → postgres-owned SECURITY DEFINER with fixed search_path. Preserves fee snapshot on status-only updates when amount unchanged and prior percentage exists; otherwise reads platform_settings fee (default 15%, clamped 0–100) and calculates platform_fee/provider_amount.
+- This verifies producer-side outbox enqueue. It does not close the worker's missing payment.status check.
+- Still need trigger timing/event metadata and live transition_payment definition before altering payment processing.
+
