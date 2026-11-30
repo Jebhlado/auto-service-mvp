@@ -160,3 +160,9 @@ Live `public.bookings` constraints supplied by owner: status CHECK allows `pendi
 
 Booking trigger inventory — 2026-11-30: owner ran the information-schema trigger query for `public.bookings`; it returned no rows. Do not assume booking triggers provide timestamp, audit, field or state-transition enforcement. Verify RPC and application behaviour before designing database changes.
 
+### Quote approval RPC findings — 2026-11-30
+
+Live `public.approve_quote_and_create_payment(uuid)` definition supplied by owner and reviewed. It is SECURITY DEFINER with `search_path=public`, requires `auth.uid()`, locks the booking selected by booking ID and customer ID, requires confirmed booking, validates positive quote amount, calculates fee server-side, reuses an existing payment only if its amount matches, creates payment/event otherwise, and approves the quote without starting the job.
+
+Potential NULL bug: `IF quote_status NOT IN ('quote_sent','quote_approved')` does not reject NULL because the expression evaluates NULL and PL/pgSQL IF does not enter the branch. Harden with an explicit non-NULL allowlist. Also verify payment unique constraint, existing payment currency/customer/provider/fee/status consistency, quote revision policy, RPC ACL/owner and returned payment columns. No implementation or SQL changes authorised/performed.
+
