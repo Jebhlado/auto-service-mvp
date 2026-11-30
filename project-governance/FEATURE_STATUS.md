@@ -214,3 +214,5 @@ Live payment trigger verification — 2026-11-30:
 - Producer-side enqueue invariant confirmed. Worker still needs its own explicit payment.status === paid check before booking progression and notifications.
 - Trigger timing/event metadata not present in supplied output and remains to be confirmed.
 
+Outbox producer trigger audit completed — 2026-11-30: live metadata confirms enqueue trigger is AFTER UPDATE; updated_at trigger is BEFORE UPDATE; fee snapshot trigger is BEFORE INSERT OR UPDATE. Combined with live function definitions, outbox enqueue occurs only on transition into paid and deduplicates by payment/event. Worker still needs independent paid-state validation. Next audit phase is PayFast ITN and trusted transition caller chain.
+
