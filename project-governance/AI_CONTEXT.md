@@ -242,3 +242,7 @@ Implemented: constant-time signature comparison; bounded form body; content-type
 
 Important remaining blocker: checkout currently allows only pending payments, so customer retry is not fully functional. Need live `transition_payment` function body, payment_events behavior and current retry UX to design attempt-safe retry. Do not clear or replace PayFast references without durable attempt history/correlation. Build/lint/tsc/tests have not been run; changes are GitHub commits only. No DB/config/deployment changes.
 
+### Safe failed-payment retry — design blocker (2026-11-30)
+
+Live `transition_payment` permits failed→processing and inserts payment_events with PayFast reference/payload; it updates payment.payfast_reference but not payfast_payment_id. Checkout currently only accepts pending. ITN writes payfast_payment_id/metadata before transition RPC and now rejects mismatching existing transaction IDs even for failed payments. Do not enable failed checkout or relax mismatch checks without durable attempt correlation. Recommended design: unique server-generated attempt ID created before redirect, immutable payment_attempts record, include attempt ID in signed PayFast custom fields, validate attempt ID and transaction ID in ITN, atomically update payment/event/outbox via trusted RPC. This requires SQL/RPC changes and explicit owner approval. Current failed→processing ITN branch must remain gated by proper attempt correlation before considering retry feature complete.
+
