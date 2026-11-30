@@ -299,3 +299,14 @@ Current ITN route and checkout source reviewed:
 - service_role can UPDATE/DELETE payment_events; event immutability is not enforced against that privileged role.
 
 Next design: one atomic, idempotent, service-role-only ITN RPC that validates attempt identity, expiry, retry cap, amount, currency and transaction ID, updates payment/attempt/event consistently, and preserves late-success manual reconciliation. No code or DB changes made. Build/test validation remains outstanding.
+
+
+### Payment-attempt design refinement — 2026-11-30
+
+The proposed design has been expanded in `PAYMENT_ATTEMPTS_DESIGN.md` (commit `536ba6b93c42b21ca623c994ba7b0d1c8cbc21f0`). It now specifies attempt snapshots, five-attempt cap, one active attempt, 30-minute expiry, lock ordering, stale/late ITN manual review, duplicate idempotency, an atomic service-role ITN RPC, and a schema-baseline reconciliation route.
+
+PayFast official ITN documentation confirms `custom_str1`–`custom_str5` are pass-through string fields returned in the ITN; `custom_str1` is proposed for the server-generated attempt UUID. Sandbox round-trip and signature verification remain required before production reliance. Source: https://developers.payfast.co.za/docs/itn-instant-transaction-notification/
+
+**Owner decision still required:** how to treat cancellation of an individual one-time checkout attempt. Recommended default: browser cancel_url is presentation only; leave the attempt active until explicit ITN outcome or 30-minute expiry. If a verified gateway cancellation outcome is received for the current attempt, close only that attempt and make the parent payment retryable only when no newer active attempt exists. Confirm before implementation.
+
+Migration baseline remains blocked: the ordered chain does not reconstruct payments, payment_events, notifications and all payment dependencies. Need authoritative schema-only export from a reconciled non-production environment, then clean-database replay and staging schema diff. No SQL or application code changes made.
