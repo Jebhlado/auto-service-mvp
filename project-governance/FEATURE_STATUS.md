@@ -266,3 +266,9 @@ Recorded in `PAYMENT_ATTEMPTS_DESIGN.md`. Implementation pending live payment_ev
 
 payment_events grants evidence — 2026-11-30: authenticated has SELECT only; service_role and postgres have full listed table privileges. Direct event writes by authenticated clients are not granted. RLS SELECT exposure still needs policy review; columns, constraints and indexes remain outstanding before migration design is final.
 
+
+### payment_events schema and access review — 2026-11-30
+
+Owner supplied live `payment_events` columns, constraints, indexes and RLS policy. The table has required payment_id/event_type/payload, optional PayFast reference, timestamp, payment FK ON DELETE RESTRICT, and indexes for payment_id, event_type and created_at DESC. Authenticated users have SELECT only and the SELECT policy permits customers/providers on the linked payment plus admins. Service_role/postgres have broader privileges.
+
+**Review finding:** the row policy does not restrict columns; participants can read the entire JSONB payload. Audit all event producers and live RPC payload construction before deciding whether the payload is safe for participant exposure. Enum labels and complete transition RPC review remain outstanding. No database changes made.
