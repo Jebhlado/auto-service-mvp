@@ -190,3 +190,14 @@ Owner supplied ACLs confirming all three outbox RPCs are postgres-owned SECURITY
 
 Live constraints supplied by owner: status CHECK allows pending, processing, processed; payment_id FK references payments(id) ON DELETE CASCADE; primary key on id; UNIQUE(payment_id,event_type). No max-attempt constraint shown. Payment deletion cascades to outbox entries; assess retention/audit implications. Continue verifying paid-state invariant, retry/dead-letter policy, producer function, table RLS/grants and lease/runtime fit. No implementation changes made.
 
+### Outbox worker/producer audit — 2026-11-30
+
+Read-only review on `work/security-hardening`:
+- `lib/payment-outbox.ts` loads payment ID/booking/customer/provider/amount but omits payment.status check before moving a confirmed booking to in_progress. Add a trusted paid-state invariant before any booking progression or payment-confirmed notifications.
+- Worker conditionally updates confirmed booking, tolerates already in_progress/completed/closed, uses stable notification idempotency keys and claim-token completion/retry.
+- Exponential retry starts at 30 seconds and caps at one hour; no max attempts/dead-letter path is present.
+- Cron route maxDuration=60, batch 25, CRON_SECRET bearer validation; vercel.json schedule is daily at 03:00. ITN also invokes worker immediately and duplicate ITNs retry unfinished work. Daily cron is too slow for the retry schedule and can leave transient failures pending for many hours.
+- Checked-in `Supabase/PaymentProcessingOutbox.sql` documents AFTER UPDATE enqueue only on transition to paid with unique payment/event dedupe. `PaymentOutboxClaimOwnership.sql` documents claim token and 10-minute lease. Base SQL shows older 2-minute lease; owner-provided live function confirms 10 minutes. Treat repo SQL as reconciliation artifacts; live database remains source of truth.
+- Verify live payments trigger/function/ACL and ITN route max duration; plan max-attempt/dead-letter/manual recovery and a more frequent cron.
+- No app code, SQL, deployment or config changed during this audit.
+
