@@ -135,3 +135,17 @@ Maintain the documentation list in DECISIONS.md. The owner expects a professiona
 ## Current focus
 
 Security owner questionnaire is complete: 25/25 approved across five batches. The next action is a structured security implementation audit against the existing application, followed by controlled bypass testing and remediation. Do not repeat the questionnaire; update the decision register as technical evidence and findings change.
+
+## Current security audit execution plan — 2026-11-30
+
+The owner has agreed to address these priorities in order:
+
+1. Booking security: map all booking states, allowed transitions, field ownership, role permissions, constraints, triggers, defaults, RPCs and every application write path. Then design database-enforced write operations and role-based negative tests.
+2. PayFast hardening: inspect current ITN implementation, trusted proxy/IP handling, signature/merchant/amount validation, duplicate and out-of-order notifications, and transient failure behaviour.
+3. Payment outbox integrity: verify payment-paid preconditions, claim/lease ownership, idempotent notifications, retry/dead-letter handling and stale/duplicate worker behaviour.
+
+The current booking grant evidence indicates broad authenticated INSERT/UPDATE privileges on booking columns. This is a confirmed excessive-permission concern, but successful exploitation of every sensitive field has not yet been demonstrated. RLS policies restrict rows; they do not provide column-level business authorization.
+
+Application review found direct booking writes in customer, provider and admin actions, plus the trusted payment outbox. A duplicate booking creation action exists in both `app/provider/actions.ts` and `app/providers/[providerId]/actions.ts`; prove call-site usage before removing either.
+
+**Do not** apply SQL, revoke grants, modify app code, alter production configuration or deploy until the live schema/dependency inventory is complete and the owner explicitly authorises implementation. Continue read-only review first.
