@@ -456,3 +456,14 @@ Follow-up review of the live `transition_payment` definition supplied by owner a
 
 **Additional consistency concern:** ITN currently updates `payfast_payment_id` and metadata directly before the `transition_payment` RPC. If the RPC fails, the transaction reference/metadata may be written while payment status remains unchanged. A future atomic RPC should validate expected status, expected attempt, amount/currency and transaction ID, then update payment, event and outbox atomically.
 
+### K-041 — Outbox worker now independently requires paid ZAR payment
+
+Owner-authorised application change committed to `work/security-hardening`:
+- `lib/payment-outbox.ts` now selects `status` and `currency` from the payment row.
+- Before loading/progressing the booking or sending any customer/provider payment notifications, the worker requires `payment.status === 'paid'` and `payment.currency === 'ZAR'`.
+- On mismatch, processing fails closed and follows the existing retry path; no booking transition or payment-confirmed notification is performed.
+
+Commit: `796c0dfd09c17baec6d8de46eeb92a1b6d5c2755`.
+
+**Remaining:** the existing outbox schema has no dead-letter status and the worker has no maximum-attempt cap. Do not silently mark poison events processed. Add a controlled dead-letter/manual recovery model through a reviewed database migration and operational alerting. Cron cadence remains daily while backoff caps at one hour; this is a reliability mismatch and requires Vercel plan-aware schedule change. No SQL/deployment changes made.
+
