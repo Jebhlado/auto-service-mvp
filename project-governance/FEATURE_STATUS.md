@@ -192,3 +192,9 @@ Payment transition RPC ACL update — 2026-11-30: owner supplied live ACL showin
 
 Payment outbox RPC review — 2026-11-30: live claim/complete/retry functions are SECURITY DEFINER with fixed public search_path. Claim uses SKIP LOCKED, increments attempts, assigns a new claim token and a 10-minute lease; complete/retry require the current token; retry truncates error text. Critical gap to resolve: claim function does not check associated payment status is paid, and prior worker code review found no paid-status check before progressing booking. Maximum retry/dead-letter policy, ACLs, table constraints/indexes, lease duration and worker execution limits remain to verify.
 
+Payment outbox ACL/index evidence update — 2026-11-30:
+- All three outbox RPCs are postgres-owned SECURITY DEFINER functions with EXECUTE granted to postgres and service_role only; no authenticated/anon/PUBLIC grant was shown.
+- Confirmed indexes: claim partial index on available_at/created_at for pending/processing, pending partial index on available_at/created_at for status not processed, unique payment_id/event_type index, and primary key index.
+- The requested constraints query result was not included in the owner's response; CHECK/FK constraints remain unverified. Review index overlap with query plans before changing indexes.
+- Paid-state enforcement, retry cap/dead-letter, lease/runtime fit and worker call paths remain outstanding.
+
