@@ -250,3 +250,7 @@ Live `transition_payment` permits failed→processing and inserts payment_events
 
 Owner-authorised change on work/security-hardening, commit `796c0dfd09c17baec6d8de46eeb92a1b6d5c2755`: worker selects payment status and currency, requires status paid and currency ZAR before booking progression or any payment-confirmed notifications; mismatch fails closed through existing retry handling. Still no dead-letter/max-attempt policy; schema currently only permits pending/processing/processed. Cron remains daily despite retry backoff capped at one hour. Do not alter DB or Vercel schedule without explicit approval.
 
+### Payment attempts proposal — 2026-11-30
+
+Created `project-governance/PAYMENT_ATTEMPTS_DESIGN.md`, commit `fabde9c054500471c2d95661f4e4c7c3ee3ddcc6`. Proposal separates payment from each PayFast attempt, uses server-generated signed custom attempt correlation, authenticated customer begin-attempt RPC, service-role-only atomic ITN application, and preserves attempt history. Not executable SQL and not in active migration chain. Need full live payment_events definition/grants/RLS and reconcile baseline; owner decisions required for expiry window, retry cap, late success handling, custom field and migration approach. No live DB or Vercel changes.
+
