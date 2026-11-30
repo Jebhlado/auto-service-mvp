@@ -392,3 +392,14 @@ Owner supplied live Supabase trigger/function definitions on 2026-11-30:
 
 **Evidence still needed:** trigger timing/events (BEFORE/AFTER and INSERT/UPDATE) for all three triggers; the supplied output contains names and function definitions but not trigger event metadata. Also verify the live payment transition RPC and fee snapshot trigger timing before changing payment logic.
 
+### K-037 — Live payment trigger timing and events verified
+
+Owner supplied live `pg_trigger` metadata on 2026-11-30:
+- `payments_enqueue_paid_outbox`: AFTER UPDATE.
+- `payments_set_updated_at`: BEFORE UPDATE.
+- `payments_snapshot_fee`: BEFORE INSERT OR UPDATE.
+
+This confirms the outbox event is inserted after a payment row has transitioned to paid, while updated_at and fee snapshot logic execute before the payment row is written. Combined with the supplied function definitions, the enqueue trigger checks transition-to-paid and deduplicates by payment/event. No INSERT trigger for outbox enqueue was shown; this is consistent with the intended lifecycle where payment is created pending and later transitions to paid.
+
+The producer-side audit is now complete based on supplied live trigger metadata and definitions. The worker's independent paid-state guard remains an application remediation item. Next audit focus: PayFast ITN validation and transition caller chain, including source IP/proxy handling, merchant/signature/amount/currency checks, idempotency and runtime.
+
