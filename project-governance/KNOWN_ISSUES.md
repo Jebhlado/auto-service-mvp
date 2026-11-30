@@ -518,3 +518,26 @@ Compared with `lib/payments.ts` on `work/security-hardening`, the application `P
 RLS is enabled but not forced. This is not by itself a vulnerability: table owners and BYPASSRLS roles can bypass ordinary RLS semantics, and service_role is intentionally privileged. Verify actual function owners, execution roles and grants for any SECURITY DEFINER path; do not rely on FORCE RLS as a substitute for correct privileged-function checks.
 
 Still outstanding: full live `transition_payment` body and every event producer/payload; determine whether any participant-readable payload contains internal or personal data. No SQL or application changes made.
+
+
+### K-047 — Live transition_payment and PayFast ITN transaction-boundary review (2026-11-30)
+
+Owner supplied the full live `public.transition_payment(uuid,payment_status,text,jsonb)` definition. It is SECURITY DEFINER with fixed `search_path=public`; previously supplied ACL restricts EXECUTE to postgres/service_role. The function locks the payment row FOR UPDATE, enforces the expected state transition allowlist, updates payment status/reference/lifecycle timestamps, inserts a corresponding payment_events row, and returns the payment. A failure in the function rolls back its payment update and event insert together. A transition to paid also activates the existing AFTER UPDATE paid-outbox trigger in the same database transaction.
+
+The live transition allowlist matches the application state machine and live enum labels. It permits failed→processing, but this alone does not make retry safe: there is no attempt ID, attempt expiry, attempt number, transaction-to-attempt binding, amount/currency validation or transaction ID consistency check inside the RPC. These checks are currently partly performed by the ITN route before the RPC and are not protected by one atomic database boundary.
+
+Current ITN route reviewed on `work/security-hardening` (GitHub source SHA `4c22d18cdab252720dd334bb21086f0c26d32c05`):
+- It validates source IP, merchant ID, signature, required fields, PayFast server validation, ZAR currency and amount tolerance; it rejects an incoming PayFast transaction ID if it differs from the existing payment.payfast_payment_id.
+- It then directly updates `payments.payfast_payment_id`, `payfast_reference` and `metadata` before calling `transition_payment`.
+- For pending/failed payments it calls transition_payment once for processing and again for paid. These are separate transactions, not one atomic ITN operation.
+- Therefore reference/metadata can persist if a later state transition fails. A transient failure after processing but before paid leaves a processing payment and depends on a subsequent notification/recovery path.
+- Concurrent duplicate ITNs can both read pending before either transition. The first can move pending→processing; the second then attempts pending→processing and receives an invalid-transition error. The row lock prevents simultaneous state mutation, but the route does not consistently treat this race as idempotent duplicate success.
+- Duplicate notifications for already-paid payments are handled separately and trigger outbox processing.
+
+Current checkout source reviewed on `work/security-hardening` (SHA `423697b1d3484d8ea4902dd92e6539d6484c80ac`): customer ownership is checked and only `pending` payments can be checked out. No attempt record or signed attempt correlation field is currently created.
+
+Event payload exposure: the current ITN route passes curated payload fields (reason, PayFast transaction ID, payment status, and gross/fee/net amounts) to transition_payment; no complete raw ITN body is passed in the inspected route. However, authenticated participants can SELECT the full payload JSONB for their payment. Review every other event producer before concluding all event payloads are safe. The service role also has UPDATE/DELETE grants on payment_events, so "immutable" is an application convention, not a database-enforced property.
+
+**Required remediation design:** replace the multi-call ITN write sequence with a single service-role-only atomic RPC that locks and validates the payment and specific attempt, verifies expected amount/currency and transaction identity, applies the permitted state transition, records a participant-safe event, updates the payment transaction reference, and relies on the paid trigger to enqueue the outbox. Expired/older attempts must be recorded for manual reconciliation and must not automatically mark the parent payment paid. Make duplicate ITNs idempotent under concurrent delivery. Add a deliberate private/raw provider-payload strategy if raw diagnostics are needed.
+
+No code, SQL, grants, RLS, Vercel configuration or deployment changes were made during this review. Build/lint/tsc/tests have not been run.
