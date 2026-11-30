@@ -208,3 +208,9 @@ Outbox application/producer audit — 2026-11-30:
 - Checked-in PaymentProcessingOutbox SQL shows payment AFTER UPDATE trigger enqueues only when status transitions into paid; claim ownership SQL shows 10-minute lease. Live owner-provided RPC definition confirms 10-minute lease. Base SQL file has older 2-minute value and is not current proof.
 - Next: verify live payments trigger/function/ACL, then design paid guard, retry exhaustion handling, and suitable cron frequency. No app or DB changes made.
 
+Live payment trigger verification — 2026-11-30:
+- Confirmed live `payments_enqueue_paid_outbox` calls SECURITY DEFINER `enqueue_paid_payment_outbox()`, owned by postgres with fixed search_path public. It inserts a payment_confirmed outbox event only on transition into paid and deduplicates with ON CONFLICT DO NOTHING.
+- Timestamp and fee snapshot triggers/functions also identified. Fee snapshot preserves the existing snapshot on status-only updates where amount is unchanged and a previous percentage exists; otherwise uses configured fee percentage with default 15%, clamped to 0–100.
+- Producer-side enqueue invariant confirmed. Worker still needs its own explicit payment.status === paid check before booking progression and notifications.
+- Trigger timing/event metadata not present in supplied output and remains to be confirmed.
+
