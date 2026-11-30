@@ -432,3 +432,15 @@ Read-only review of `app/api/payfast/notify/route.ts`, `lib/payfast/config.ts`, 
 
 **Status:** audit only. No application code, SQL, environment variables or deployment settings changed.
 
+### K-039 — PayFast Batch 1 partial implementation; retry checkout contract remains unverified
+
+Implementation authorised by owner and committed directly to `work/security-hardening` on 2026-11-30:
+- `lib/payfast/signature.ts`: added fixed-length hexadecimal validation and Node `crypto.timingSafeEqual` signature comparison.
+- `app/api/payfast/notify/route.ts`: added 64 KiB streaming body cap, form content-type enforcement, duplicate-key rejection, parameter count/key/value length bounds, UUID and PayFast transaction ID format validation, explicit COMPLETE/CANCELLED allowlist, ZAR currency enforcement, decimal-safe integer-cent amount comparison (±1 cent), PayFast validation request timeout (10 seconds), Node runtime and 60-second maxDuration.
+- IP extraction now prefers Vercel `X-Real-IP`; fallback accepts only a single `X-Forwarded-For` entry. Confirm actual ingress topology before relying on fallback.
+- COMPLETE ITN handling now allows failed → processing → paid, matching the application state machine; the existing stored PayFast transaction ID mismatch exception remains limited to failed state to permit a new transaction after a failed attempt.
+
+**Not yet complete:** `lib/payfast/checkout.ts` still permits only pending payments, so customer-initiated retry cannot yet be confirmed as functional. The live `transition_payment` function body and payment event recording semantics must be inspected before changing checkout retry or clearing/replacing provider transaction references. A failed attempt may have an old PayFast transaction ID; a robust retry should preserve attempt history and bind each ITN to the correct attempt. Do not weaken transaction-reference checks to make retries work.
+
+**Validation status:** no local working tree/runtime was available through the GitHub file-edit operation; `npm run lint`, `npx tsc --noEmit`, `npm run build`, automated tests and live ITN tests have NOT been run. No database SQL, environment variables, Vercel settings, deployments, or protected branches changed.
+
