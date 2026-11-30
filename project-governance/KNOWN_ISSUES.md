@@ -146,3 +146,40 @@ This is a historical snapshot. Inspect current Git status and stash list before 
 7. Run authorised staging penetration tests and record findings/remediation/retest.
 8. Build reproducible migration baseline and tests before any production change.
 9. Complete production/legal/business launch gates in FEATURE_STATUS.md.
+
+## 8. New audit evidence — 2026-11-30
+
+### K-020 — Broad authenticated booking write privileges confirmed
+
+Owner supplied live privilege output showing the `authenticated` role has table-level INSERT, SELECT and UPDATE on `public.bookings`, and column-level INSERT/SELECT/UPDATE on all listed booking columns, including ownership IDs, status, quote fields, payment-adjacent timestamps, completion timestamps, notes and attachment metadata. No authenticated DELETE grant appeared in the supplied output.
+
+The live RLS policies include customer/provider row ownership checks and an admin condition. The INSERT policy checks customer ownership or admin. These policies do not by themselves restrict which columns an authorised caller can attempt to modify. A forged value may still be rejected by a constraint, trigger, function or other control; exploitability of each field remains to be tested.
+
+**Risk:** High priority excessive database write surface. Do not claim a confirmed privilege-escalation exploit until controlled negative tests establish what actually succeeds.
+
+**Required:** inspect live constraints, triggers, defaults, function dependencies and all write paths; define field ownership and valid state transitions; test customer/provider/admin direct PostgREST requests in staging; design least-privilege database write operations.
+
+### K-021 — Booking write paths require a unified database boundary
+
+Code reviewed on `work/security-hardening` contains direct booking writes in:
+- `app/providers/[providerId]/actions.ts` — active-looking customer booking creation path;
+- `app/provider/actions.ts` — duplicate/legacy-looking booking creation action and provider status/quote/completion actions;
+- `app/customer/actions.ts` — quote rejection and customer completion confirmation;
+- `app/api/cancel-booking/route.ts` — customer cancellation;
+- `app/admin/actions.ts` — admin booking transitions;
+- `lib/payment-outbox.ts` — privileged payment-driven transition to in-progress.
+
+The exact call graph and deployment usage must be verified. The admin workflows must be preserved in any permission redesign. The payment outbox is a privileged system path and must remain separate from ordinary user writes.
+
+### K-022 — Booking constraints/triggers/defaults still pending
+
+A read-only query was requested for live booking constraints, triggers and column defaults. Results have not yet been supplied in this audit. Do not draft a production migration until those results and relevant RPC/function definitions are reviewed.
+
+### K-023 — Three-priority remediation sequence
+
+Owner agreed to proceed in this order:
+1. Booking security.
+2. PayFast hardening.
+3. Payment outbox integrity.
+
+This is the agreed work sequence, not evidence that any remediation is complete.
