@@ -158,3 +158,5 @@ The owner supplied the live `public.bookings` column inventory. The table stores
 
 Live `public.bookings` constraints supplied by owner: status CHECK allows `pending`, `confirmed`, `in_progress`, `completed`, `closed`, `rejected`, `cancelled`; customer FK references `profiles(id)` ON DELETE CASCADE; provider FK references `provider_profiles(user_id)` ON DELETE CASCADE; primary key is `id`. The CHECK does not enforce transition rules or caller permissions. No quote-status CHECK was present in the returned constraint list. Trigger inventory has not yet been received.
 
+Booking trigger inventory — 2026-11-30: owner ran the information-schema trigger query for `public.bookings`; it returned no rows. Do not assume booking triggers provide timestamp, audit, field or state-transition enforcement. Verify RPC and application behaviour before designing database changes.
+
