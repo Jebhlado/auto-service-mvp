@@ -283,3 +283,18 @@ Owner supplied live enum values:
 - `payment_events` RLS enabled=true, FORCE RLS=false.
 
 Compared against current `lib/payments.ts` on `work/security-hardening`, both application unions match the live enum labels, and the status-to-event map maps paid to `payment_completed`. No enum mismatch found. RLS enabled without FORCE is not automatically a defect; privileged owners/BYPASSRLS/service-role execution must be reviewed separately. Continue to inspect complete live `transition_payment` and every payload producer because authenticated participants can SELECT all columns on eligible payment_events rows, including JSONB payload. No DB/app changes made.
+
+
+### Live transition_payment and current ITN call-chain audit — 2026-11-30
+
+Owner supplied full live `transition_payment` body. It is SECURITY DEFINER with fixed `search_path=public`; earlier ACL evidence shows only postgres/service_role EXECUTE. It locks the payment row FOR UPDATE, validates the state transition allowlist, updates status/reference/timestamps, inserts payment_events and returns the payment. Payment update and event insert are atomic within this RPC; paid transition also activates the AFTER UPDATE outbox producer within the same transaction. The transition/event mappings match live enums and `lib/payments.ts`.
+
+Current source inspection:
+- `app/api/payfast/notify/route.ts` SHA `4c22d18cdab252720dd334bb21086f0c26d32c05`.
+- `lib/payfast/checkout.ts` SHA `423697b1d3484d8ea4902dd92e6539d6484c80ac`.
+
+ITN checks IP, merchant, signature, required fields, PayFast server validation, ZAR currency, amount tolerance and current stored transaction ID. It then directly writes `payfast_payment_id`, `payfast_reference`, and metadata, followed by separate transition RPC calls for processing and paid. Consequently, the full ITN sequence is not atomic: direct reference/metadata updates can persist if a later RPC fails. Concurrent duplicate ITNs can both read pending; after one transitions to processing, the other can fail its stale pending→processing attempt. The row lock protects the database transition itself but does not make the whole HTTP workflow idempotent.
+
+Checkout verifies the signed-in customer owns the payment but only accepts pending status; no attempt record or signed attempt correlation is present. The current ITN route writes curated event payload fields, not the complete raw ITN body, but all producers must be checked because authenticated participants can read all columns/payload for their payment. service_role has UPDATE/DELETE grants on payment_events, so audit immutability is not enforced against privileged service-role operations.
+
+Remediation direction: replace the multi-call ITN mutation with one service-role-only atomic RPC that locks payment and attempt, validates attempt ID/expiry/count, amount/currency/transaction ID, applies state change and writes participant-safe event; paid trigger enqueues outbox in the same transaction. Idempotent duplicate handling and manual reconciliation for late/older attempts are mandatory. No code, SQL, policy, Vercel config or deployment changes made. Build/lint/tsc/tests remain unrun.
