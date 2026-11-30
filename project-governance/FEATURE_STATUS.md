@@ -172,3 +172,5 @@ The inventory is useful for defining field ownership, but the constraints and tr
 
 The owner supplied live booking constraint output on 2026-11-30. Confirmed: status CHECK allows `pending`, `confirmed`, `in_progress`, `completed`, `closed`, `rejected`, `cancelled`; customer/provider foreign keys cascade on delete; booking ID is the primary key. This validates status values, not transition authority or transition sequencing. No quote-status CHECK was shown. Trigger inventory remains outstanding.
 
+Booking trigger inventory received 2026-11-30: the owner's query against `information_schema.triggers` returned no rows for `public.bookings`. No booking triggers are evidenced by this query. Timestamp, audit and transition enforcement therefore remain unverified and must be mapped through functions/application code before remediation.
+
