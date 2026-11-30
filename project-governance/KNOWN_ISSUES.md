@@ -483,3 +483,12 @@ On 2026-11-30 the owner approved:
 
 Recorded in `project-governance/PAYMENT_ATTEMPTS_DESIGN.md`. Implementation remains gated on payment_events schema/ACL/RLS reconciliation and a reviewed atomic RPC/migration. No live DB changes.
 
+### K-044 — payment_events table grants supplied; remaining schema evidence outstanding
+
+Owner supplied live table grants on 2026-11-30:
+- `authenticated`: SELECT only.
+- `service_role`: SELECT, INSERT, UPDATE, DELETE, REFERENCES, TRIGGER, TRUNCATE.
+- `postgres`: full listed privileges.
+
+**Assessment:** ordinary authenticated clients cannot directly insert, update or delete payment event rows through table grants. This supports the intended audit-event write boundary. Confirm RLS is enabled and inspect SELECT policies because authenticated has SELECT. Still require columns, constraints, indexes and RLS policy output before finalising the payment-attempt migration and RPC contract. No database changes.
+
