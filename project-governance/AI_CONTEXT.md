@@ -176,3 +176,9 @@ Owner supplied live evidence confirming UNIQUE(`payments.booking_id`), positive 
 
 Payment transition RPC ACL — 2026-11-30: live ACL supplied by owner shows owner postgres, SECURITY DEFINER=true, EXECUTE granted to postgres and `service_role` only; no authenticated, anon or PUBLIC grant shown. This closes the direct ordinary-authenticated invocation concern for this RPC, subject to exact live ACL accuracy. Continue to keep service-role key server-only and verify trusted callers, enum parity, payload validation and outbox RPCs.
 
+### Payment outbox RPC findings — 2026-11-30
+
+Owner supplied live claim/complete/retry function definitions. All are SECURITY DEFINER with `search_path=public`. Claim uses `FOR UPDATE SKIP LOCKED`, increments attempts, issues a fresh claim token and sets a 10-minute lease; it can reclaim expired processing rows. Complete/retry require matching outbox ID, processing status and current token; retry truncates error text to 2,000 characters.
+
+Critical item: claim does not visibly verify the linked payment is `paid`; prior review of `lib/payment-outbox.ts` also found it selected payment fields without checking payment status before advancing booking. Verify outbox producer and add a paid invariant before booking progression. Also verify maximum attempts/dead-letter handling, function ACLs (no internal caller check), outbox uniqueness/indexes/RLS/grants, lease vs Vercel runtime, and retry timestamp bounds. No implementation or SQL changes made.
+
