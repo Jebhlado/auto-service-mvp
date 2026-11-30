@@ -334,3 +334,19 @@ Owner supplied live definitions on 2026-11-30 for:
 
 **Status:** function definitions reviewed; no code or SQL changed.
 
+### K-033 — Outbox RPC ACLs and indexes verified; constraints output outstanding
+
+Owner supplied live results on 2026-11-30.
+
+**RPC ACLs:** `claim_payment_processing_outbox`, `complete_payment_processing_outbox` and `retry_payment_processing_outbox` are owned by `postgres`, SECURITY DEFINER, and EXECUTE is granted to `postgres` and `service_role` only. No `authenticated`, `anon` or PUBLIC grant appears in the returned ACLs. This is the intended least-privilege pattern for trusted background workers, provided service-role credentials remain server-only.
+
+**Indexes confirmed:**
+- `payment_processing_outbox_claim_idx`: partial B-tree on (`available_at`, `created_at`) for pending/processing rows.
+- `payment_processing_outbox_pending_idx`: partial B-tree on (`available_at`, `created_at`) where status is not processed.
+- `payment_processing_outbox_payment_event_unique`: UNIQUE (`payment_id`, `event_type`) — prevents duplicate outbox rows for the same payment/event pair.
+- Primary key index on `id`.
+
+**Evidence limitation:** owner supplied index output but no rows from the requested `pg_constraint` query. Do not infer whether there are additional CHECK or foreign-key constraints. Index overlap between the two claim/pending indexes should be reviewed against actual query plans before removing either.
+
+**Still open:** paid-payment invariant, maximum retry/dead-letter handling, claim lease/runtime fit, exact table constraints/RLS/grants, and all trusted producer/worker call paths.
+
