@@ -403,3 +403,32 @@ This confirms the outbox event is inserted after a payment row has transitioned 
 
 The producer-side audit is now complete based on supplied live trigger metadata and definitions. The worker's independent paid-state guard remains an application remediation item. Next audit focus: PayFast ITN validation and transition caller chain, including source IP/proxy handling, merchant/signature/amount/currency checks, idempotency and runtime.
 
+### K-038 — PayFast ITN audit identifies payment retry and request-hardening gaps
+
+Read-only review of `app/api/payfast/notify/route.ts`, `lib/payfast/config.ts`, `lib/payfast/signature.ts`, `lib/payfast/checkout.ts`, `lib/payments.ts` on 2026-11-30.
+
+**Positive controls:**
+- Uses separate sandbox/live validation endpoints based on server configuration.
+- Checks merchant ID, ITN signature, expected payment amount (within R0.01), and PayFast server-side validation response.
+- Uses the documented PayFast IPv4 CIDR ranges; the current list matches the ranges in PayFast developer documentation reviewed during this audit.
+- Looks up the payment by internal `m_payment_id`; uses the service-role Supabase client only in the server-side route.
+- Handles duplicate paid ITNs without attempting paid → paid; retries outbox processing.
+- Checkout verifies authenticated customer ownership and pending payment state, builds amount from the stored payment row, signs checkout fields server-side, and uses configured notify URL.
+- PayFast secrets are read server-side from environment variables.
+
+**Issues requiring remediation/design:**
+1. Failed-payment retry: checkout only permits `pending`, but application state machine permits `failed → processing`. ITN COMPLETE handling only transitions pending → processing, then always attempts processing → paid. A failed payment retried successfully can therefore fail to transition and return 500. Add explicit failed → processing handling, with concurrency-safe state re-read/transition.
+2. Existing PayFast transaction ID: mismatch is checked only when payment is already paid. For non-paid payments, a previously stored `payfast_payment_id` can be overwritten. Validate transaction reference consistency before accepting a new ITN.
+3. Payment status allowlist: COMPLETE processing should explicitly allow only pending, failed, or processing states (with a safe idempotent paid branch); reject/alert terminal or otherwise invalid statuses before metadata writes.
+4. Request parsing: no explicit body-size cap, content-type validation, duplicate-key rejection, or required-field format/length bounds. URLSearchParams values are collapsed into a plain object; duplicate parameters can be ambiguous. Add bounded form parsing and strict field validation.
+5. Signature comparison uses ordinary lowercased string equality, not constant-time comparison. Use fixed-length hex validation and crypto.timingSafeEqual on buffers.
+6. IP extraction prefers the first X-Forwarded-For value and falls back to X-Real-IP. Vercel documents that it overwrites X-Forwarded-For and that X-Real-IP is equivalent, but an upstream proxy can affect header behaviour. Confirm deployment topology; prefer the Vercel-provided trusted client-IP header where applicable and reject malformed/multiple untrusted sources. Do not blindly trust client-supplied forwarding headers outside the documented Vercel ingress.
+7. No explicit payment currency check is visible. PayFast ITN payload shown in current docs does not include currency; enforce that the stored payment currency is the supported ZAR currency for this merchant before accepting the ITN.
+8. The route has no explicit `maxDuration`; server-side PayFast validation network call and synchronous outbox processing can extend ITN execution. Add bounded timeouts and move nonessential work to outbox-only processing if runtime is constrained.
+9. Checkout sends customer profile name/email and booking description to PayFast; confirm required fields/minimisation and avoid unnecessary personal data in item descriptions. Validate configured return/notify URLs against trusted HTTPS origins to prevent accidental unsafe configuration.
+10. PayFast source IP ranges are hard-coded; add an owner for periodic review against official PayFast docs and update procedure. The currently reviewed ranges match PayFast's published list at audit time.
+
+**Official reference checks:** PayFast ITN documentation specifies signature validation, source IP validation, amount comparison and server-side validation; Vercel documents its request IP headers and X-Forwarded-For overwrite behaviour. See official developer docs and Vercel request-header docs in audit notes.
+
+**Status:** audit only. No application code, SQL, environment variables or deployment settings changed.
+
