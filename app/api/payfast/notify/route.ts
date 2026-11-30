@@ -451,8 +451,7 @@ export async function POST(
     const existingPayfastId = payment.payfast_payment_id;
     if (
       existingPayfastId &&
-      existingPayfastId !== payfastPaymentId &&
-      payment.status !== "failed"
+      existingPayfastId !== payfastPaymentId
     ) {
       console.error("PayFast ITN rejected: transaction reference mismatch", {
         paymentId,
