@@ -246,3 +246,9 @@ PayFast retry design update — 2026-11-30:
 - Safe retry cannot be enabled by simply allowing failed status or relaxing ID matching. A durable attempt correlation mechanism is required before checkout retry can be enabled. Likely DB migration/RPC plus immutable attempt records and signed custom attempt ID in PayFast fields.
 - ITN currently writes payfast_payment_id/metadata before transition RPC; move this into an atomic validated transition RPC in a future DB-authorised change.
 
+Outbox worker paid-state guard implemented — 2026-11-30:
+- `lib/payment-outbox.ts` now loads payment status and currency and blocks all booking progression/notifications unless payment is `paid` and currency is `ZAR`.
+- Invalid state fails closed and uses existing retry flow.
+- Commit: `796c0dfd09c17baec6d8de46eeb92a1b6d5c2755`.
+- No maximum attempts/dead-letter policy yet; daily cron remains mismatched with one-hour retry backoff. SQL and Vercel schedule changes not made.
+
