@@ -174,3 +174,9 @@ The owner supplied live booking constraint output on 2026-11-30. Confirmed: stat
 
 Booking trigger inventory received 2026-11-30: the owner's query against `information_schema.triggers` returned no rows for `public.bookings`. No booking triggers are evidenced by this query. Timestamp, audit and transition enforcement therefore remain unverified and must be mapped through functions/application code before remediation.
 
+### Quote approval RPC review — 2026-11-30
+
+Owner supplied the live definition of `approve_quote_and_create_payment(uuid)`. Positive controls include customer ownership via `auth.uid()`, booking row lock, confirmed-booking requirement, positive amount check, server-side commission calculation, existing payment amount mismatch rejection, and quote approval without prematurely starting the job.
+
+Hardening items identified: NULL quote-status bypass risk from `NOT IN`; existing-payment reuse validates amount only; unique payment-per-booking and RPC EXECUTE/return-column permissions need verification; fee-setting cast/allowed range needs review. Function owner, ACL, payment constraints and dependencies remain unverified. No SQL or code changes made.
+
