@@ -48,9 +48,18 @@ async function processClaimedOutbox(paymentId?: string): Promise<boolean> {
 
   try {
     const { data: payment, error: paymentError } = await supabase
-      .from("payments").select("id, booking_id, customer_id, provider_id, amount")
+      .from("payments").select("id, booking_id, customer_id, provider_id, amount, currency, status")
       .eq("id", row.payment_id).single();
     if (paymentError || !payment) throw new Error(`Could not load payment: ${paymentError?.message ?? "not found"}`);
+
+    // The producer only enqueues on transition to paid, but the worker
+    // independently verifies that invariant before any booking or notification work.
+    if (payment.status !== "paid") {
+      throw new Error(`Payment ${payment.id} is not paid; outbox processing is blocked.`);
+    }
+    if (payment.currency !== "ZAR") {
+      throw new Error(`Payment ${payment.id} has unsupported currency "${payment.currency}".`);
+    }
 
     const { data: booking, error: bookingError } = await supabase
       .from("bookings").select("id, status").eq("id", payment.booking_id).single();
