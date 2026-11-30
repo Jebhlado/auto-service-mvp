@@ -149,3 +149,8 @@ The current booking grant evidence indicates broad authenticated INSERT/UPDATE p
 Application review found direct booking writes in customer, provider and admin actions, plus the trusted payment outbox. A duplicate booking creation action exists in both `app/provider/actions.ts` and `app/providers/[providerId]/actions.ts`; prove call-site usage before removing either.
 
 **Do not** apply SQL, revoke grants, modify app code, alter production configuration or deploy until the live schema/dependency inventory is complete and the owner explicitly authorises implementation. Continue read-only review first.
+
+### Booking schema evidence — 2026-11-30
+
+The owner supplied the live `public.bookings` column inventory. The table stores customer/provider IDs, customer booking inputs, provider notes, quote fields and workflow timestamps together. Reported defaults are generated UUID, `pending` booking status, `now()` creation time, `pending` quote status, ZAR currency and zero callout fee. The result did not contain constraints or triggers; do not infer those protections exist. Continue with a focused read-only constraints/triggers query before designing SQL.
+
