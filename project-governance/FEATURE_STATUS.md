@@ -224,3 +224,19 @@ Read-only review of ITN, signature, configuration, checkout and payment state-ma
 - Other fixes: enforce PayFast transaction ID consistency for all states; allowlist current payment states before metadata update; bound body size/content type/field lengths and reject duplicate parameters; use constant-time signature comparison; validate stored ZAR currency; verify trusted Vercel IP header/deployment topology; add network timeout and route duration controls; validate HTTPS callback URLs; document PayFast IP list maintenance.
 - No code/SQL/config changes made. Implementation sequencing required.
 
+### PayFast Batch 1 — implementation in progress (2026-11-30)
+
+Owner authorised application changes on `work/security-hardening`.
+Implemented:
+- constant-time signature verification with strict 32-hex signature shape;
+- bounded form-body reading (64 KiB), content-type validation, duplicate parameter rejection and field/count limits;
+- format validation for payment UUID and PayFast transaction ID;
+- strict COMPLETE/CANCELLED notification status allowlist;
+- integer-cent amount comparison with one-cent tolerance and ZAR currency check;
+- PayFast validation fetch timeout of 10 seconds;
+- explicit Node runtime and 60-second route duration;
+- Vercel client IP extraction prefers X-Real-IP and only accepts single-value XFF fallback;
+- ITN state transition now attempts failed → processing → paid when receiving a valid COMPLETE for a failed payment.
+
+Not complete: checkout still rejects failed payments; live transition_payment function body/event semantics and PayFast attempt correlation must be reviewed before safely enabling customer retry. No build, lint, tsc or tests have been run; no database or deployment changes.
+
