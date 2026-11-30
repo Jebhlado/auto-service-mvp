@@ -272,3 +272,11 @@ payment_events grants evidence — 2026-11-30: authenticated has SELECT only; se
 Owner supplied live `payment_events` columns, constraints, indexes and RLS policy. The table has required payment_id/event_type/payload, optional PayFast reference, timestamp, payment FK ON DELETE RESTRICT, and indexes for payment_id, event_type and created_at DESC. Authenticated users have SELECT only and the SELECT policy permits customers/providers on the linked payment plus admins. Service_role/postgres have broader privileges.
 
 **Review finding:** the row policy does not restrict columns; participants can read the entire JSONB payload. Audit all event producers and live RPC payload construction before deciding whether the payload is safe for participant exposure. Enum labels and complete transition RPC review remain outstanding. No database changes made.
+
+
+Payment enum and RLS mode verification — 2026-11-30:
+- Live `payment_status` enum values match `PaymentStatus` in `lib/payments.ts`.
+- Live `payment_event_type` values match the application's `PaymentEventType` union; paid maps to `payment_completed`.
+- `payment_events` RLS is enabled and FORCE RLS is false.
+- No enum parity defect found. FORCE RLS is not automatically required; verify privileged function ownership/ACL and execution semantics.
+- Remaining: inspect complete live `transition_payment` function and all event payload producers for participant-visible sensitive content. No database changes.
