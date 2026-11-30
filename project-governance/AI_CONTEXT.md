@@ -262,3 +262,14 @@ Owner confirmed 30-minute attempt expiry, maximum five attempts per payment, and
 
 Owner supplied live grants: authenticated SELECT only; service_role and postgres have SELECT/INSERT/UPDATE/DELETE/REFERENCES/TRIGGER/TRUNCATE. This supports service-role-only event writes. Need RLS enabled/policies because authenticated SELECT exists, plus full columns, constraints and indexes before finalising payment_attempts schema/RPC migration. No DB changes.
 
+
+### Live payment_events evidence — 2026-11-30
+
+Owner supplied live `public.payment_events` inventory:
+- Columns: id UUID PK; payment_id UUID NOT NULL; event_type USER-DEFINED `payment_event_type` NOT NULL; payfast_reference nullable text; payload JSONB NOT NULL default `{}`; created_at timestamptz NOT NULL default now().
+- Constraints: payment_id FK to payments(id) ON DELETE RESTRICT; PK id.
+- Indexes: PK; payment_id; event_type; created_at DESC.
+- RLS: SELECT policy `payment_events_read` for authenticated users checks linked payment customer_id/provider_id or is_admin().
+- Grants previously supplied: authenticated SELECT only; service_role/postgres broad privileges.
+
+Security implication: authenticated participants can read all columns on matching event rows, including payload JSONB. Current ITN route writes curated payload fields, but inspect every producer and live transition_payment function before asserting payload safety. Consider private raw payload storage and participant-safe event summaries. Need enum labels for payment_event_type/payment_status, RLS enabled/FORCE RLS state, and full live transition_payment definition. No SQL, grant, policy or application changes have been made for this finding.
