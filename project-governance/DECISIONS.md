@@ -213,3 +213,22 @@ Maintain and prepare the following documents as applicable:
 - Supplier/Processor Register and assessment records
 
 All legal documents require South African professional review before launch. Do not apply one retention period to all personal information. Retain only as long as lawfully necessary; company, tax, dispute and legal-hold requirements must be assessed by record category.
+
+## 8. Security audit findings and current engineering direction
+
+**Audit evidence recorded 2026-11-30 — technical findings, not owner-approved implementation changes**
+
+- Live `public.bookings` grants previously supplied by the owner show `authenticated` has table-level INSERT, SELECT and UPDATE privileges, plus INSERT/SELECT/UPDATE column privileges across all listed booking columns. No authenticated DELETE grant appeared in that output.
+- Live booking RLS policies restrict rows by customer/provider ownership and admin checks, but the broad column grants still allow authenticated callers to attempt writes to sensitive fields. RLS row checks do not by themselves define which columns a caller may change.
+- The live INSERT policy checks `customer_id = auth.uid()` or admin, but the supplied evidence does not establish protection against forged initial status, quote, completion or other server-owned values.
+- Customer and provider UPDATE policies are permissive and are combined using PostgreSQL's permissive-policy OR semantics. Exact effective access must be tested with role-specific direct API requests.
+- Application source reviewed on `work/security-hardening` contains direct booking INSERT/UPDATE paths for customers, providers, admins and the payment outbox. Existing server-side ownership/state checks are useful but are not a substitute for database enforcement.
+- Two booking creation actions exist: `app/providers/[providerId]/actions.ts` and `app/provider/actions.ts`. Usage of the latter must be established before it is retired.
+- Admin booking actions also perform direct updates through the authenticated Supabase client and must be included in any permission redesign.
+- The owner has now agreed to proceed with the three security priorities in this order: (1) booking security, (2) PayFast hardening, (3) payment outbox integrity.
+
+**Engineering recommendation — not yet implemented or approved as a specific migration**
+
+Use a database-enforced write boundary for booking workflows. Prefer narrowly scoped, role/ownership/state-validated RPC operations for sensitive transitions, called by authenticated server actions. Preserve a separate tightly controlled service-role path for verified payment processing. Do not revoke broad grants until all current callers, admin workflows, triggers, functions and live schema dependencies have been mapped.
+
+No SQL was applied and no application code was changed during this audit. The next audit deliverable is a canonical booking state-transition and field-permission matrix, followed by read-only review of live constraints, triggers and column defaults.
