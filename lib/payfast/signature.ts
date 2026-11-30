@@ -62,3 +62,23 @@ export function generatePayfastSignatureFromParameterString(
     )
     .digest("hex");
 }
+
+export function verifyPayfastSignature(
+  expectedSignature: string,
+  suppliedSignature: string
+): boolean {
+  if (
+    !/^[a-fA-F0-9]{32}$/.test(expectedSignature) ||
+    !/^[a-fA-F0-9]{32}$/.test(suppliedSignature)
+  ) {
+    return false;
+  }
+
+  const expected = Buffer.from(expectedSignature, "hex");
+  const supplied = Buffer.from(suppliedSignature, "hex");
+
+  return (
+    expected.length === supplied.length &&
+    crypto.timingSafeEqual(expected, supplied)
+  );
+}
