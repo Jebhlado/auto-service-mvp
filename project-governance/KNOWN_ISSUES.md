@@ -362,3 +362,20 @@ Owner supplied live `pg_constraint` output on 2026-11-30. Confirmed:
 
 **Remaining outbox work:** enforce/verify paid-state before booking progression, verify retry cap/dead-letter policy, inspect outbox producer/trigger, confirm table RLS/grants and runtime/lease fit. No code or SQL changed.
 
+### K-035 — Outbox worker/producer audit confirms paid-triggered enqueue but missing worker paid guard
+
+Read-only review of `work/security-hardening` on 2026-11-30:
+- `lib/payment-outbox.ts` claims an outbox row, loads payment fields `id, booking_id, customer_id, provider_id, amount`, but does not select or verify payment `status` before progressing a confirmed booking to `in_progress`.
+- The worker uses a conditional booking update (`status = confirmed`) and tolerates already in_progress/completed/closed states. It sends customer/provider in-app and email notifications with stable idempotency keys and completes the outbox using the claim token.
+- Retry uses exponential backoff, capped at one hour. The code does not impose a maximum attempt count or dead-letter state; it retries indefinitely unless another operational control intervenes.
+- `app/api/cron/payment-outbox/route.ts` has `maxDuration = 60`, requires exact CRON_SECRET bearer authorization, and processes up to 25 records. `vercel.json` schedules it once daily at `0 3 * * *`.
+- The PayFast ITN route also invokes the worker synchronously after a payment becomes paid and retries unfinished work on a duplicate ITN.
+- `Supabase/PaymentProcessingOutbox.sql` defines an AFTER UPDATE trigger on payments that enqueues only on a transition into `paid`, using ON CONFLICT DO NOTHING. This is a strong producer-side invariant in the documented SQL.
+- `Supabase/PaymentOutboxClaimOwnership.sql` documents the claim-token implementation with a 10-minute lease. The earlier base SQL has a 2-minute lease. Live function output supplied by owner confirms the current 10-minute version. Treat these SQL files as historical/reconciliation artifacts, not proof of live schema state.
+
+**Reliability concern:** the once-daily cron is not a suitable retry cadence for a retry delay that begins at 30 seconds and grows to at most one hour. A transient failure after the ITN attempt may remain pending until another ITN arrives or the next daily cron run. Consider a more frequent cron within Vercel plan limits, plus alerting.
+
+**Additional concern:** a 10-minute lease is comfortably longer than the cron route's 60-second maxDuration, but synchronous ITN route runtime configuration should also be checked. Worker email/network calls can consume runtime; keep processing bounded.
+
+**Next:** inspect live payments trigger/function and its ACL, reconcile actual outbox producer to checked-in SQL, decide max-attempt/dead-letter/manual recovery policy, and add a paid-status guard in the trusted worker (ideally also at claim/processing boundary). No code or SQL changed.
+
