@@ -170,3 +170,5 @@ The owner supplied the live `public.bookings` column/type/nullability/default in
 
 The inventory is useful for defining field ownership, but the constraints and trigger outputs were not included. Database enforcement remains unverified; the booking security migration remains blocked pending those results and function dependency review.
 
+The owner supplied live booking constraint output on 2026-11-30. Confirmed: status CHECK allows `pending`, `confirmed`, `in_progress`, `completed`, `closed`, `rejected`, `cancelled`; customer/provider foreign keys cascade on delete; booking ID is the primary key. This validates status values, not transition authority or transition sequencing. No quote-status CHECK was shown. Trigger inventory remains outstanding.
+
