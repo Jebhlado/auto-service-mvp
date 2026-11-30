@@ -197,3 +197,21 @@ Design for POPIA, CPA, ECTA, Companies Act, tax-record obligations and PAIA wher
 - Preserve existing local uncommitted changes and stashed SQL/build state.
 - Never run production migrations until live schema, grants, RLS, functions, triggers and migration chain are reconciled and owner explicitly approves.
 - Before each development session, read all five governance files.
+
+## 15. Booking write security boundary — audit direction
+
+The live audit identified broad authenticated INSERT/UPDATE privileges on `public.bookings`, including sensitive fields. Row-level ownership policies do not prevent an otherwise authorised row update from attempting to modify fields outside that caller's responsibility.
+
+**Target design recommendation (not yet implemented):**
+
+- Customer booking creation may set only customer-controlled booking inputs. Server-owned identity, initial state, quote, payment and completion fields must be derived or enforced by the database.
+- Provider actions may change only provider-controlled booking decisions and quote fields, subject to ownership and valid current state.
+- Customer actions may reject/approve eligible quotes, cancel eligible bookings and confirm completed work, each with explicit state checks.
+- Admin actions must use a distinct admin-authorised path and be audited.
+- Payment-driven state changes must be performed only after trusted payment verification and idempotent payment transition processing.
+- Prefer narrow RPC operations with fixed `search_path`, explicit caller/role/ownership checks, validated arguments and atomic state transitions. Grant EXECUTE only to intended roles; revoke direct table writes only after all callers and dependencies are mapped.
+- Keep RLS enabled as a second boundary for reads and any remaining direct operations. Never treat hidden UI controls as authorization.
+
+Before implementation, map the canonical booking states, allowed transitions, field ownership, all server actions/API routes, live triggers/constraints/functions and the payment outbox. Test direct PostgREST attempts, concurrent transitions and role separation in staging with synthetic records.
+
+This is an engineering recommendation based on audit evidence, not a completed change or permission to apply production SQL.
