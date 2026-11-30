@@ -210,3 +210,7 @@ Owner supplied live trigger function definitions:
 - This verifies producer-side outbox enqueue. It does not close the worker's missing payment.status check.
 - Still need trigger timing/event metadata and live transition_payment definition before altering payment processing.
 
+### Payment trigger timing — 2026-11-30
+
+Live metadata supplied by owner confirms: `payments_enqueue_paid_outbox` is AFTER UPDATE; `payments_set_updated_at` is BEFORE UPDATE; `payments_snapshot_fee` is BEFORE INSERT OR UPDATE. Combined with function definitions, outbox event is enqueued after transition into paid, with unique payment/event deduplication. Fee snapshot and updated_at logic run before write. Producer audit complete; worker still needs its own paid-state check. Next phase: PayFast ITN validation and trusted payment transition call chain.
+
