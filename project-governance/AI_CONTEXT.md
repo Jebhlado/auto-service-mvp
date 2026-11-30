@@ -258,3 +258,7 @@ Created `project-governance/PAYMENT_ATTEMPTS_DESIGN.md`, commit `fabde9c05450047
 
 Owner confirmed 30-minute attempt expiry, maximum five attempts per payment, and manual reconciliation for late success on expired/older attempts (no automatic parent-payment paid transition). After five attempts, block customer retries pending support/manual recovery. Recorded in `project-governance/PAYMENT_ATTEMPTS_DESIGN.md`. Still need live payment_events schema/constraints/indexes/RLS/grants before writing an executable migration and atomic attempt/ITN RPC. No live DB changes.
 
+### payment_events grants — 2026-11-30
+
+Owner supplied live grants: authenticated SELECT only; service_role and postgres have SELECT/INSERT/UPDATE/DELETE/REFERENCES/TRIGGER/TRUNCATE. This supports service-role-only event writes. Need RLS enabled/policies because authenticated SELECT exists, plus full columns, constraints and indexes before finalising payment_attempts schema/RPC migration. No DB changes.
+
