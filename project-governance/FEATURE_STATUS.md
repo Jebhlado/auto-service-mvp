@@ -280,3 +280,22 @@ Payment enum and RLS mode verification — 2026-11-30:
 - `payment_events` RLS is enabled and FORCE RLS is false.
 - No enum parity defect found. FORCE RLS is not automatically required; verify privileged function ownership/ACL and execution semantics.
 - Remaining: inspect complete live `transition_payment` function and all event payload producers for participant-visible sensitive content. No database changes.
+
+
+### Live transition_payment and ITN boundary review — 2026-11-30
+
+Live RPC review:
+- SECURITY DEFINER, fixed `search_path=public`, execution ACL previously supplied as postgres/service_role only.
+- Locks payment row FOR UPDATE, validates state transition, updates status/reference/timestamps and inserts payment_events in one transaction.
+- Paid transition invokes existing AFTER UPDATE outbox trigger in that same transaction.
+- State/event mapping matches the live enums and application `lib/payments.ts`.
+
+Current ITN route and checkout source reviewed:
+- ITN validates source, merchant, signature, PayFast server validation, ZAR and amount before database transition.
+- It writes payment transaction ID/reference/metadata directly before the transition RPC, then invokes processing and paid transitions as separate RPC calls. Thus the complete ITN workflow is not atomic.
+- Duplicate concurrent notifications can race: both read pending; one transitions to processing, the other may fail trying the now-invalid pending→processing transition. Row locking prevents simultaneous state mutation but does not make the route's multi-call sequence idempotent.
+- Checkout remains customer-owned and pending-only; no attempt correlation exists.
+- Current ITN event payload is curated rather than the complete raw notification, but all other producers still require review because payment participants can read the entire payload JSONB.
+- service_role can UPDATE/DELETE payment_events; event immutability is not enforced against that privileged role.
+
+Next design: one atomic, idempotent, service-role-only ITN RPC that validates attempt identity, expiry, retry cap, amount, currency and transaction ID, updates payment/attempt/event consistently, and preserves late-success manual reconciliation. No code or DB changes made. Build/test validation remains outstanding.
