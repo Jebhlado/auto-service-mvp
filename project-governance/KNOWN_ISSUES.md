@@ -444,3 +444,15 @@ Implementation authorised by owner and committed directly to `work/security-hard
 
 **Validation status:** no local working tree/runtime was available through the GitHub file-edit operation; `npm run lint`, `npx tsc --noEmit`, `npm run build`, automated tests and live ITN tests have NOT been run. No database SQL, environment variables, Vercel settings, deployments, or protected branches changed.
 
+### K-040 — Failed-payment retry requires durable attempt correlation before checkout is enabled
+
+Follow-up review of the live `transition_payment` definition supplied by owner and current checkout/ITN source:
+- The RPC permits `failed → processing` and records each transition in `payment_events`, including `p_payfast_reference` and JSON payload. It updates the payment row's `payfast_reference` when supplied but does not update `payfast_payment_id`.
+- Checkout currently only accepts `pending`.
+- ITN stores `payfast_payment_id` on the payment row before calling transition RPC. A prior transaction ID can therefore remain on a failed payment and must not be overwritten by a new transaction notification without a durable attempt correlation mechanism.
+- The ITN handler now rejects a transaction ID that differs from an already stored `payfast_payment_id`, including when payment status is failed. This deliberately prevents stale/foreign transaction replacement, but means retry must first establish a new expected attempt safely.
+- Do not simply allow failed checkout and relax the mismatch check. Implement an attempt model: create a unique server-generated attempt ID before redirect, persist it durably with an immutable attempt record, include it in signed PayFast custom fields, and have ITN validate the attempt ID and transaction lifecycle before applying a result. This likely requires a new table/RPC or equivalent database design and owner approval for SQL.
+- Until that database contract exists, leave failed checkout blocked and describe retry as incomplete. The earlier ITN failed→processing branch is only safe once attempt correlation is enforced.
+
+**Additional consistency concern:** ITN currently updates `payfast_payment_id` and metadata directly before the `transition_payment` RPC. If the RPC fails, the transaction reference/metadata may be written while payment status remains unchanged. A future atomic RPC should validate expected status, expected attempt, amount/currency and transaction ID, then update payment, event and outbox atomically.
+
