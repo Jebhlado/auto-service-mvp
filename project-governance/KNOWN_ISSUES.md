@@ -350,3 +350,15 @@ Owner supplied live results on 2026-11-30.
 
 **Still open:** paid-payment invariant, maximum retry/dead-letter handling, claim lease/runtime fit, exact table constraints/RLS/grants, and all trusted producer/worker call paths.
 
+### K-034 — Payment outbox constraints verified
+
+Owner supplied live `pg_constraint` output on 2026-11-30. Confirmed:
+- `payment_processing_outbox_status_check`: status limited to `pending`, `processing`, `processed`.
+- `payment_processing_outbox_payment_id_fkey`: payment_id references `payments(id)` with `ON DELETE CASCADE`.
+- Primary key on outbox ID.
+- UNIQUE(`payment_id`, `event_type`), consistent with the previously verified unique index.
+
+**Assessment:** the table has a defined status domain, payment relationship and payment/event deduplication. No maximum-attempt CHECK constraint was shown. The FK's ON DELETE CASCADE means deleting a payment removes its outbox records; assess this against financial/audit retention and deletion controls. The unique key is a useful deduplication backstop but does not guarantee successful downstream delivery.
+
+**Remaining outbox work:** enforce/verify paid-state before booking progression, verify retry cap/dead-letter policy, inspect outbox producer/trigger, confirm table RLS/grants and runtime/lease fit. No code or SQL changed.
+
