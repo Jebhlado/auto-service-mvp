@@ -216,3 +216,11 @@ Live payment trigger verification — 2026-11-30:
 
 Outbox producer trigger audit completed — 2026-11-30: live metadata confirms enqueue trigger is AFTER UPDATE; updated_at trigger is BEFORE UPDATE; fee snapshot trigger is BEFORE INSERT OR UPDATE. Combined with live function definitions, outbox enqueue occurs only on transition into paid and deduplicates by payment/event. Worker still needs independent paid-state validation. Next audit phase is PayFast ITN and trusted transition caller chain.
 
+### PayFast ITN audit — 2026-11-30
+
+Read-only review of ITN, signature, configuration, checkout and payment state-machine files:
+- Positive: merchant ID, signature, amount tolerance, PayFast server validation, documented source IP CIDRs, internal payment lookup, duplicate paid ITN handling, customer-owned pending checkout and server-side checkout signing.
+- High-priority bug: failed → processing is supported by state machine, but checkout only allows pending and ITN COMPLETE only promotes pending → processing before attempting processing → paid. A successful retry from failed can be rejected.
+- Other fixes: enforce PayFast transaction ID consistency for all states; allowlist current payment states before metadata update; bound body size/content type/field lengths and reject duplicate parameters; use constant-time signature comparison; validate stored ZAR currency; verify trusted Vercel IP header/deployment topology; add network timeout and route duration controls; validate HTTPS callback URLs; document PayFast IP list maintenance.
+- No code/SQL/config changes made. Implementation sequencing required.
+
