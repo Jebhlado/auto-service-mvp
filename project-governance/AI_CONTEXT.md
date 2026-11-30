@@ -182,3 +182,7 @@ Owner supplied live claim/complete/retry function definitions. All are SECURITY 
 
 Critical item: claim does not visibly verify the linked payment is `paid`; prior review of `lib/payment-outbox.ts` also found it selected payment fields without checking payment status before advancing booking. Verify outbox producer and add a paid invariant before booking progression. Also verify maximum attempts/dead-letter handling, function ACLs (no internal caller check), outbox uniqueness/indexes/RLS/grants, lease vs Vercel runtime, and retry timestamp bounds. No implementation or SQL changes made.
 
+### Payment outbox ACL/index findings — 2026-11-30
+
+Owner supplied ACLs confirming all three outbox RPCs are postgres-owned SECURITY DEFINER functions executable only by postgres and `service_role`; no authenticated, anon or PUBLIC grants shown. Indexes confirmed: partial claim index (available_at, created_at) for pending/processing; partial pending index (available_at, created_at) for status <> processed; unique (payment_id, event_type); primary key on id. The constraint query output was not supplied, so do not infer CHECK/FK constraints. Review index overlap using query plans. Paid-state invariant, retry cap/dead-letter, lease/runtime fit and trusted call paths remain open.
+
