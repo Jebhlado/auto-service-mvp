@@ -4,7 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPayfastConfig } from "@/lib/payfast/config";
 import {
-  generatePayfastSignatureFromParameterString
+  generatePayfastSignatureFromParameterString,
+  verifyPayfastSignature
 } from "@/lib/payfast/signature";
 
 const PAYFAST_IP_RANGES = [
@@ -126,6 +127,47 @@ function buildItNParameterString(
     .join("&");
 }
 
+async function readBoundedBody(request: NextRequest): Promise<string> {
+  const maxBytes = 64 * 1024;
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error("ITN request body is too large.");
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("ITN request body is missing.");
+
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let body = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error("ITN request body is too large.");
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+
+  return body;
+}
+
+function parseAmountCents(value: string | number): number | null {
+  const normalized = String(value).trim();
+  if (!/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(".");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
 async function validateWithPayfast(
   parameterString: string
 ): Promise<boolean> {
@@ -144,7 +186,8 @@ async function validateWithPayfast(
           "application/x-www-form-urlencoded"
       },
       body: parameterString,
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000)
     }
   );
 
@@ -159,6 +202,9 @@ async function validateWithPayfast(
   return result === "VALID";
 }
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 export async function POST(
   request: NextRequest
 ) {
@@ -169,7 +215,12 @@ export async function POST(
    */
 
   try {
-    const rawBody = await request.text();
+    const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (contentType !== "application/x-www-form-urlencoded") {
+      return new NextResponse("Unsupported content type", { status: 415 });
+    }
+
+    const rawBody = await readBoundedBody(request);
 
     if (!rawBody) {
       return new NextResponse(
@@ -185,7 +236,17 @@ export async function POST(
     const data: Record<string, string> = {};
 
     for (const [key, value] of params.entries()) {
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        return new NextResponse("Duplicate ITN parameter", { status: 400 });
+      }
+      if (key.length > 100 || value.length > 4096) {
+        return new NextResponse("ITN parameter is too long", { status: 400 });
+      }
       data[key] = value;
+    }
+
+    if (Object.keys(data).length > 100) {
+      return new NextResponse("Too many ITN parameters", { status: 400 });
     }
 
     const suppliedSignature =
@@ -261,10 +322,7 @@ export async function POST(
     config.passphrase
   );
 
-    if (
-      expectedSignature.toLowerCase() !==
-      suppliedSignature.toLowerCase()
-    ) {
+    if (!verifyPayfastSignature(expectedSignature, suppliedSignature)) {
       console.error(
         "PayFast ITN rejected: invalid signature"
       );
@@ -290,14 +348,20 @@ export async function POST(
     const paymentStatus =
       data.payment_status;
 
-    const amountGross =
-      Number(data.amount_gross);
+    const amountGrossCents = data.amount_gross
+      ? parseAmountCents(data.amount_gross)
+      : null;
+    const amountGross = amountGrossCents === null
+      ? Number.NaN
+      : amountGrossCents / 100;
 
     if (
       !paymentId ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(paymentId) ||
       !payfastPaymentId ||
-      !paymentStatus ||
-      !Number.isFinite(amountGross)
+      !/^[A-Za-z0-9_-]{1,64}$/.test(payfastPaymentId) ||
+      !["COMPLETE", "CANCELLED"].includes(paymentStatus) ||
+      amountGrossCents === null
     ) {
       return new NextResponse(
         "Invalid payment notification",
@@ -354,24 +418,28 @@ export async function POST(
 
     /*
      * ---------------------------------------------------------
-     * 6. Verify amount
+     * 6. Verify currency, amount and transaction consistency
      * ---------------------------------------------------------
      */
 
-    const expectedAmount =
-      Number(payment.amount);
+    if (payment.currency !== "ZAR") {
+      console.error("PayFast ITN rejected: unsupported payment currency", {
+        paymentId,
+        currency: payment.currency
+      });
+      return new NextResponse("Unsupported payment currency", { status: 400 });
+    }
 
+    const expectedAmountCents = parseAmountCents(payment.amount);
     if (
-      !Number.isFinite(expectedAmount) ||
-      Math.abs(
-        expectedAmount - amountGross
-      ) > 0.01
+      expectedAmountCents === null ||
+      Math.abs(expectedAmountCents - amountGrossCents) > 1
     ) {
       console.error(
         "PayFast ITN rejected: amount mismatch",
         {
           paymentId,
-          expectedAmount,
+          expectedAmount: payment.amount,
           amountGross
         }
       );
@@ -380,6 +448,21 @@ export async function POST(
         "Amount mismatch",
         { status: 400 }
       );
+    }
+
+    const existingPayfastId = payment.payfast_payment_id;
+    if (
+      existingPayfastId &&
+      existingPayfastId !== payfastPaymentId &&
+      payment.status !== "failed"
+    ) {
+      console.error("PayFast ITN rejected: transaction reference mismatch", {
+        paymentId,
+        existingPayfastId,
+        receivedPayfastId: payfastPaymentId,
+        paymentStatus: payment.status
+      });
+      return new NextResponse("Payment ID mismatch", { status: 400 });
     }
 
     /*
@@ -462,9 +545,19 @@ export async function POST(
 
     /*
      * ---------------------------------------------------------
-     * 9. Only COMPLETE payments can become paid
+     * 9. Only eligible payment states can become paid
      * ---------------------------------------------------------
      */
+
+    if (paymentStatus === "COMPLETE" &&
+      !["pending", "failed", "processing"].includes(payment.status)
+    ) {
+      console.error("PayFast ITN rejected: payment state cannot accept completion", {
+        paymentId,
+        paymentStatus: payment.status
+      });
+      return new NextResponse("Invalid payment state", { status: 409 });
+    }
 
     if (
       paymentStatus !== "COMPLETE"
