@@ -240,3 +240,9 @@ Implemented:
 
 Not complete: checkout still rejects failed payments; live transition_payment function body/event semantics and PayFast attempt correlation must be reviewed before safely enabling customer retry. No build, lint, tsc or tests have been run; no database or deployment changes.
 
+PayFast retry design update — 2026-11-30:
+- Live transition_payment allows failed→processing and records a payment event/reference, but does not update payfast_payment_id.
+- Checkout remains pending-only. ITN now rejects any different transaction ID if payfast_payment_id is already set, including failed payments.
+- Safe retry cannot be enabled by simply allowing failed status or relaxing ID matching. A durable attempt correlation mechanism is required before checkout retry can be enabled. Likely DB migration/RPC plus immutable attempt records and signed custom attempt ID in PayFast fields.
+- ITN currently writes payfast_payment_id/metadata before transition RPC; move this into an atomic validated transition RPC in a future DB-authorised change.
+
