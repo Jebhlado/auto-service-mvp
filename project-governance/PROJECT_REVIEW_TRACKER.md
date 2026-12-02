@@ -1,0 +1,211 @@
+# AutoCare Connect — Project Review and Production Readiness Tracker
+
+Last consolidated: 2026-12-02  
+Repository: `Jebhlado/auto-service-mvp`  
+Tracking branch: `work/security-hardening`
+
+## Purpose and authority
+
+This is the canonical cross-workstream review backlog for determining whether AutoCare Connect is safe and ready for a controlled South African launch.
+
+It consolidates known audit findings, owner-approved requirements, unresolved decisions, implementation tasks and the evidence required to close each item. It does not assert that an item is complete merely because a design exists or a code change was committed.
+
+Use this file as the single source of truth for project-wide review status. Keep detailed technical designs in their dedicated documents and link them here. Update this tracker when evidence changes. `FEATURE_STATUS.md` remains the feature inventory and launch-gate summary; this file owns the detailed remediation and verification queue.
+
+**Change controls**
+- Current authorised working branch: `work/security-hardening`. Re-check Git state before any write.
+- Do not create branches or alter `main`/`integration`.
+- No production database SQL, migrations, Supabase project linking, Vercel configuration changes, deployment, merge, push, reset, rebase, stash or destructive Git action without explicit owner approval.
+- Application edits on the authorised working branch are permitted only within the scope the owner has approved.
+- Do not claim lint, TypeScript, build, test, security or deployment success without actual execution against the exact candidate commit.
+- Treat the linked Supabase project as production unless independently proven otherwise. Never use it for schema export or migration experiments.
+
+## Status definitions
+
+- **Confirmed finding** — supported by inspected source or owner-supplied live/local output.
+- **In progress** — audit or implementation work has started; closure evidence is outstanding.
+- **Blocked** — a prerequisite, environment or explicit approval is missing.
+- **Approved / not implemented** — owner approved the requirement or design, but implementation is not evidenced.
+- **Verify** — feature or control is believed to exist; inspect exact code/configuration and test it.
+- **Outstanding** — no adequate implementation or verification evidence is recorded.
+- **Closed** — acceptance evidence is recorded against a named commit/environment and relevant test results.
+
+Severity:
+- **P0 — launch blocker:** credible risk of unauthorised access, financial/data integrity failure, or inability to recover critical data.
+- **P1 — high:** important security, workflow, compliance or operational gap; must close before public launch unless documented risk acceptance is approved.
+- **P2 — medium:** required operational/quality improvement; close before launch where it affects customer safety, privacy, reliability or support.
+- **P3 — later:** explicitly deferred or post-launch enhancement.
+
+## Executive status — 2026-12-02
+
+The product is an existing MVP, not a greenfield build. The repository contains core application code and governance records, and historical sandbox checkout work has been performed. Current evidence does **not** establish production readiness.
+
+Known high-priority blockers:
+1. The ordered Supabase migration chain does not reconstruct the complete live schema, particularly payments, payment events, outbox and notifications. Clean-database reproducibility is blocked.
+2. Live database security findings and local Supabase findings must remain separately labelled. Broad table/default grants were confirmed in the local Docker database; do not assume production has identical ACLs.
+3. Booking write permissions and state transitions need a complete field-ownership/caller map before safe narrowing.
+4. PayFast ITN has useful validation controls, but the full request mutation path was found to be non-atomic and duplicate/concurrent notifications need durable attempt correlation.
+5. Safe retry requires payment-attempt history and atomic ITN processing; the design is documented but not implemented.
+6. The outbox worker now checks paid status and ZAR currency on the authorised branch, but retry exhaustion/dead-letter/manual recovery and cron cadence remain open.
+7. Full test evidence (lint, TypeScript, build, automated workflows, security, accessibility, mobile and performance) is not recorded for the candidate release.
+8. Production operations, backup restoration, monitoring, incident response, legal/business readiness and owner go-live approval remain unproven.
+
+Historical sandbox checkout success is not equivalent to a verified end-to-end lifecycle. Current ITN code exists, but the full payment lifecycle has not been evidenced as production-ready.
+
+## A. Database baseline and security
+
+| ID | Priority | Status | Work item and evidence | Closure criteria / dependencies |
+|---|---|---|---|---|
+| DB-001 | P0 | Blocked | Reconstruct the authoritative schema baseline. Repository migrations currently cover core identity/provider/booking/admin/privacy objects but do not fully reconstruct payments, payment_events, outbox, notifications and dependent functions. | Obtain schema-only export from a dedicated non-production project whose schema is reconciled against production; exclude data/secrets. Inventory extensions, enums, tables, constraints, indexes, RLS, policies, grants, functions, triggers and relevant Storage policies. Compare with ordered migrations and legacy `Supabase/*.sql`; classify authoritative/obsolete/duplicate/environment-specific. Prove clean disposable DB replay and staging schema parity. |
+| DB-002 | P0 | In progress | Complete effective privilege audit for every exposed schema/table/sequence/function, including inherited role membership, PUBLIC grants, default privileges and PostgreSQL 17 ACL privilege `m` (MAINTAIN). | Record production and non-production evidence separately. Include owner, ACL, RLS/FORCE RLS, policies, grants, default ACLs, SECURITY DEFINER status, fixed search_path and function EXECUTE grants. No assumptions based on local-only output. |
+| DB-003 | P0 | Confirmed finding — local only | Local Docker Supabase showed broad anon/authenticated/service_role table ACLs on the five core tables and broad default privileges for postgres/supabase_admin. | Compare against a reconciled non-production baseline and production evidence. Design least-privilege grants and safe default privileges without damaging Supabase-managed objects. Apply only after dependency mapping, disposable replay and explicit SQL approval. |
+| DB-004 | P1 | Verify | Review schema USAGE/CREATE privileges and role membership. Local core schema showed USAGE for API roles and CREATE only for postgres. | Verify all exposed schemas and role memberships in production and staging; preserve required Supabase platform behaviour while ensuring API roles cannot create objects or inherit unintended privileges. |
+| DB-005 | P0 | In progress | Booking table field-level write security. Live audit showed broad authenticated INSERT/UPDATE table/column privileges; RLS row ownership alone does not protect server-owned fields. | Build field ownership matrix for customer/provider/admin/payment worker. Map all server actions, route handlers, RPCs, triggers, defaults and direct PostgREST callers. Implement narrow RPC/column grants only after caller mapping. Test direct API attempts and concurrent transitions across roles. |
+| DB-006 | P1 | Verify | Review RLS and policies across all tables/views exposed through Supabase APIs, including public provider profile privacy and participant-visible payment events. | Negative tests for anon/customer/provider/admin/service_role. Verify explicit select lists/public-safe views and that event JSON payloads contain no private or unnecessary data. |
+| DB-007 | P1 | Verify | Review SECURITY DEFINER functions and trigger functions for fixed search_path, fully qualified references, argument validation, owner/ACL and safe execution context. | Inventory every function and trigger. Remove unnecessary PUBLIC/anon EXECUTE only after confirming trigger and application dependencies. Test intended callers and denied callers. |
+| DB-008 | P1 | Outstanding | Review indexes and expensive queries from real query plans, including possible outbox index overlap. | Capture representative EXPLAIN (ANALYZE, BUFFERS) in non-production with synthetic data. Add/drop indexes only with measured evidence and migration review. |
+| DB-009 | P1 | Blocked | Establish safe migration deployment and rollback/recovery procedure. | Clean replay, schema diff, backup and restore rehearsal, staged migration, lock/runtime impact review, explicit owner approval and documented rollback/forward-fix plan before production change. |
+
+## B. Booking and marketplace workflows
+
+| ID | Priority | Status | Work item and evidence | Closure criteria / dependencies |
+|---|---|---|---|---|
+| BOOK-001 | P0 | In progress | Complete booking state machine and field ownership specification. Live status CHECK values are known; booking trigger query returned no rows. This does not prove transition authority is safe. | Document every state, allowed transition, actor, field, precondition, side effect and audit event. Map all UI/server/RPC/outbox paths. Confirm quote-status constraints and all live functions. |
+| BOOK-002 | P0 | In progress | Audit duplicate booking creation paths. Two server actions were previously identified in `app/provider/actions.ts` and `app/providers/[providerId]/actions.ts`. | Trace imports/callers and deployed route usage. Retire or consolidate only after proving no active caller depends on the legacy path. Add duplicate/concurrency tests. |
+| BOOK-003 | P0 | Verify | Harden quote approval and payment creation RPC. Existing evidence: customer ownership check, booking lock, confirmed-booking requirement, positive amount, server-side commission, unique payment per booking. Potential NULL quote-status bypass and incomplete existing-payment consistency checks remain. | Explicit non-NULL allowlist; verify currency, customer/provider, fee snapshot, amount, status and quote revision on existing payment; verify fee setting range/cast, RPC ACL/return columns and atomicity. |
+| BOOK-004 | P1 | Outstanding | Verify provider acceptance/rejection, quote creation/revision, customer quote approval/rejection, reschedule, cancellation and expiry semantics. | Server-authoritative transitions, ownership, time zone, concurrency and audit history tests. |
+| BOOK-005 | P1 | Approved / not implemented | Provider availability, capacity and no-double-booking enforcement; 24-hour provider response/auto-expiry. | Verify database/server enforcement, Africa/Johannesburg handling, race-condition tests and reminder invalidation. |
+| BOOK-006 | P1 | Verify | Review booking chat, attachments, inspection evidence, completion confirmation and reviews. | Booking-scoped authorization; private storage; upload validation/scanning; customer acknowledgement/dispute; review only for eligible completed bookings. |
+| BOOK-007 | P1 | Approved / not implemented | Customer Protection/Workmanship Warranty acceptance, versioning and evidence. | Explicit unticked acceptance, policy version, timestamp and actor stored; legal review of policy and workflow. |
+| BOOK-008 | P1 | Outstanding | Support Centre, dispute and escalation workflows. | Ticket ownership, private evidence, status history, assignment, notifications, response targets and admin audit tests. |
+
+## C. Payments, PayFast and financial integrity
+
+| ID | Priority | Status | Work item and evidence | Closure criteria / dependencies |
+|---|---|---|---|---|
+| PAY-001 | P0 | In progress | Implement durable payment-attempt model and safe retry. Owner-approved rules: 30-minute expiry, max five attempts, late success on expired/older attempt goes to manual reconciliation, no automatic parent-paid transition; after five attempts require support. Individual cancel_url redirect is navigation only; verified cancellation closes only its attempt. | Follow `PAYMENT_ATTEMPTS_DESIGN.md`. Requires DB-001 baseline, verified PayFast custom_str1 round-trip/signature test, all event producers/callers mapped, staging and explicit SQL approval. |
+| PAY-002 | P0 | Confirmed finding | Make PayFast ITN processing atomic and idempotent. Current route previously updated payment reference/metadata separately before transition RPC; concurrent duplicate requests could race across separate calls. | One service-role-only atomic RPC locks payment then attempt, validates ownership/correlation/expiry/amount/currency/transaction ID, writes payment/attempt/event atomically, handles duplicate and late notifications safely, and triggers outbox exactly once. |
+| PAY-003 | P0 | Verify | Re-audit PayFast route after latest hardening commits. Implemented on working branch: constant-time signature comparison, bounded body, content-type/duplicate-key/parameter/length checks, UUID/transaction ID formats, status allowlist, ZAR, integer-cent comparison, 10s validation timeout, runtime/maxDuration and conservative IP handling. | Inspect current branch diff and verify trusted proxy/IP source, official IP range maintenance, callback URL allowlist, server validation, all failure modes and no partial state writes. Confirm against exact deployed candidate. |
+| PAY-004 | P1 | Outstanding | Complete PayFast sandbox tests for signed custom attempt correlation and retry lifecycle. | Test checkout signature includes custom_str1 and PayFast returns it unchanged; success, cancellation, timeout, duplicate, out-of-order, stale/late, mismatched ID/amount/currency and concurrent ITN scenarios. |
+| PAY-005 | P1 | In progress | Outbox integrity and reliability. Worker paid-status/ZAR guard implemented on working branch (commit `796c0dfd09c17baec6d8de46eeb92a1b6d5c2755`). | Verify current worker and live RPC parity; add bounded retry/max attempts, dead-letter/manual replay, alerting, lease/runtime alignment and idempotent notification delivery. |
+| PAY-006 | P1 | Confirmed finding | Outbox schedule/retry mismatch. Worker backoff is 30 seconds to one hour, while recorded Vercel cron runs daily at 03:00; ITN also invokes worker synchronously. | Decide and test reliable frequent processing/queue trigger and recovery. Any Vercel schedule/config edit requires explicit approval. |
+| PAY-007 | P1 | Verify | Audit every payment_events producer and participant-visible payload. Current ITN writes curated fields; transition RPC accepts arbitrary JSON payload; participants can SELECT event rows for their payments. | Strict allowlist and data minimisation for all producers; no raw ITN/signature/credentials/avoidable personal data; document event immutability and privileged correction path. |
+| PAY-008 | P1 | Outstanding | Define refund, partial refund, dispute, chargeback, reversal and payout reconciliation operations. | State machine, accounting ledger/reconciliation, permissions, audit, customer/provider communication, support process and South African legal/accounting approval. |
+| PAY-009 | P1 | Verify | Confirm PayFast merchant model, settlement and split payout capability. | Written merchant/product confirmation; otherwise documented manual settlement ledger and reconciliation. Do not promise automated split settlement. |
+| PAY-010 | P1 | Outstanding | Independent accountant review of commission, VAT/tax, settlement, invoices, refunds/chargebacks and records. | Written review and required operational/reporting changes closed. |
+
+## D. Application security and identity
+
+| ID | Priority | Status | Work item and evidence | Closure criteria / dependencies |
+|---|---|---|---|---|
+| SEC-001 | P0 | In progress | Complete route/action/API authorization inventory. | Every route/action/RPC has authentication, role, ownership, validation, rate limit and negative-test evidence. Service-role calls occur only after server-side checks. |
+| SEC-002 | P1 | Approved / not verified | Email verification, password/reset controls, breached-password checks, failed-login detection and progressive rate limits. | Verify Supabase Auth settings and test reset expiry/single use, generic responses, safe redirect allowlist, post-change notification and session invalidation. |
+| SEC-003 | P1 | Approved / not verified | Session lifecycle and revocation. Admin/provider session view/revoke/logout-everywhere; secure customer logout/expiry. | Verify refresh/session policies, cookie security, revocation tests and admin/provider device management. |
+| SEC-004 | P0 | Approved / not verified | Strict customer/provider/admin role separation and RLS/server authorization. | Cross-role direct API regression suite, privilege escalation tests, role-change audit and admin protection. |
+| SEC-005 | P1 | Approved / not verified | Sensitive document and financial data protection. | Classification, encryption at rest/in transit, private buckets, key separation/rotation/recovery, least-privilege retrieval and access audit. |
+| SEC-006 | P1 | Approved / not verified | API input validation, rate limiting and abuse protection. | Endpoint inventory, schema validation, body-size limits, throttling, abuse tests and safe error responses. |
+| SEC-007 | P1 | Approved / not verified | Upload validation and malware scanning. | Allowlisted MIME and magic bytes, size limits, quarantine, scanning, private storage and signed retrieval tests. |
+| SEC-008 | P1 | Approved / not verified | Secrets and environment separation. | Service-role/PayFast/encryption keys server-only; Vercel preview/staging/production scopes verified; rotation procedure and secret scanning clean. |
+| SEC-009 | P1 | Approved / not verified | Security headers, CSP/HSTS/frame restrictions, CSRF/origin/CORS and secure cookies. | Automated header checks and negative cross-origin/CSRF tests on preview and production configuration. |
+| SEC-010 | P1 | Approved / not verified | WAF/DDoS and network/database restrictions. | Confirm provider configuration, rate controls, exposed ports, database access restrictions and alerting. |
+| SEC-011 | P1 | Approved / not verified | Dependency, source, secret and CI security checks. | Dependabot/SCA, CodeQL or equivalent, secret scanning and CI gates; critical/high findings block release under approved policy. |
+| SEC-012 | P1 | Approved / not verified | Admin audit and unusual-access detection. | Log actor, action, target, time, reason and sensitive read/download; alerts for anomalous access; protect logs from tampering. |
+| SEC-013 | P1 | In progress | Independent penetration test and supplier assessments. Owner previously reported both underway. | Obtain reports, scope, findings/severity, remediation evidence and retest of critical/high findings. Assess PayFast, Supabase, Vercel, email and storage processors. |
+| SEC-014 | P2 | Outstanding | Incident response and responsible disclosure. | Approved runbook, security contact, escalation, evidence preservation, POPIA breach assessment/notification process and tabletop exercise. |
+
+## E. Testing, quality, performance and accessibility
+
+| ID | Priority | Status | Work item and evidence | Closure criteria / dependencies |
+|---|---|---|---|---|
+| QA-001 | P0 | Outstanding | Reproducible CI validation on exact release candidate. | `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build` and test suites pass on same commit; attach logs/artifacts. |
+| QA-002 | P0 | Outstanding | Unit/integration tests for database and business rules. | State machine, money/commission, ownership, idempotency, concurrency, RLS, RPC and outbox tests pass against disposable/staging environment. |
+| QA-003 | P0 | Outstanding | Playwright end-to-end critical journeys. | Customer registration → booking → provider response → quote → approval → PayFast → job → completion → review; plus failure, cancellation, dispute and retry journeys. |
+| QA-004 | P1 | Outstanding | Security regression and abuse testing. | Direct PostgREST, IDOR, privilege escalation, CSRF, XSS, injection, rate limit, upload and session tests pass. |
+| QA-005 | P1 | Outstanding | Mobile/responsive verification. | Test widths 320, 375, 390, 768, 1024 and 1440 px across public/customer/provider/admin key journeys; no overflow; touch targets and forms usable. |
+| QA-006 | P1 | Outstanding | Accessibility review. | Keyboard-only navigation, visible focus, semantic headings/landmarks, labels/errors, screen reader checks, contrast and WCAG 2.2 AA review; record exceptions. |
+| QA-007 | P1 | Outstanding | Lighthouse and Core Web Vitals. | Measure public, customer, provider and admin routes on representative devices/network; agree and meet launch budgets. |
+| QA-008 | P1 | Outstanding | Performance/database review. | Bundle analysis, image optimisation, lazy loading, pagination, query plans, indexes and network/API call review; no material regressions. |
+| QA-009 | P1 | Outstanding | Browser/device compatibility. | Test current supported desktop/mobile browsers and low/mid-range Android devices relevant to Gauteng launch. |
+
+## F. Vercel, operations, observability and recovery
+
+| ID | Priority | Status | Work item and evidence | Closure criteria / dependencies |
+|---|---|---|---|---|
+| OPS-001 | P0 | Verify | Confirm production deployment commit, domains, build settings and environment-variable scopes. | Record exact deployed SHA; confirm preview/staging/production isolation; no secrets in client bundles or logs. |
+| OPS-002 | P1 | Outstanding | Structured logging, error monitoring and correlation IDs. | Monitor app/API, Supabase, PayFast, storage, payment/outbox, booking failures and security; redact PII/secrets; test alert delivery. |
+| OPS-003 | P1 | Outstanding | Backup and restore verification. | Independent off-site database/file backup, encryption/access controls, documented RPO/RTO and successful restore to non-production with evidence. |
+| OPS-004 | P1 | Outstanding | Disaster recovery and business continuity. | Runbook covers owner absence, emergency admin access, provider/customer communications, PayFast/Supabase/Vercel outage, compromise and restoration; tabletop/restore exercise. |
+| OPS-005 | P1 | Outstanding | Outbox and scheduled-job operations. | Reliable cadence, timeout/lease fit, retry exhaustion, dead-letter queue, alerting, manual replay and runbook tested. |
+| OPS-006 | P1 | Verify | Storage lifecycle, archive and retrieval. | Validate private access, scanning, signed URLs, 90-day archive trigger, R2 processor/region/cost/cross-border implications, legal hold and restore. |
+| OPS-007 | P2 | Outstanding | Cost and capacity monitoring. | Budgets/alerts for Vercel, Supabase, storage, email and PayFast; load test expected launch traffic and define scaling triggers. |
+| OPS-008 | P1 | Outstanding | Production rollback and release process. | Protected main, integration QA, reviewed PR, deployment health checks, rollback/forward-fix runbook and post-deploy smoke tests. |
+
+## G. South African legal, privacy and business readiness
+
+Legal and accounting positions require qualified South African advice. This tracker records engineering and operational work, not legal conclusions.
+
+| ID | Priority | Status | Work item and evidence | Closure criteria / dependencies |
+|---|---|---|---|---|
+| LEG-001 | P0 | Outstanding | Company formation, ownership and IP. Company registration is planned before commercial launch; AutoCare Connect (Pty) Ltd is the preferred name, not confirmed registered. | CIPC registration, ownership/director records, IP assignment/source-code/brand/domain ownership and third-party licence review. |
+| LEG-002 | P0 | Outstanding | South African legal review of marketplace model and consumer obligations. | Written review covering POPIA, PAIA, CPA, ECTA, provider/customer contracts, warranty/workmanship, refunds, disputes, insurance and liability allocation. |
+| LEG-003 | P1 | Outstanding | Privacy governance and Information Officer responsibilities. | Identify/register responsible Information Officer and deputy where applicable; lawful basis/purpose mapping, privacy notices, data-subject request process, operator agreements and cross-border assessment. |
+| LEG-004 | P1 | Outstanding | Required policy/document suite. | Review and approve Privacy Policy, Terms and Conditions, Cookie Policy, Disclaimer, PAIA Manual, Security Policy, Data Retention Policy and Incident Response Procedure. |
+| LEG-005 | P1 | Outstanding | Data retention, deletion, export and legal holds. | Category-specific retention schedule; tested identity verification, export, deletion/anonymisation, backup expiry and legal hold. No blanket seven-year retention for all personal data. |
+| LEG-006 | P1 | Outstanding | Provider agreement, verification and insurance standards. | Professionally validated verification/workshop assessment, training and agreement acceptance; appropriate provider insurance evidence and renewal/suspension process. |
+| LEG-007 | P1 | Outstanding | PayFast merchant and banking readiness. | Approved merchant account, business bank, settlement/reconciliation process and processor terms; sandbox does not satisfy this gate. |
+| LEG-008 | P1 | Outstanding | Accountant review. | Written sign-off on commission, VAT/tax, invoicing, financial records, settlements, refunds and chargebacks. |
+| LEG-009 | P1 | Outstanding | Customer support and incident operations. | Staffed support, escalation ownership, dispute handling, response targets, customer communications and incident exercises. |
+
+## H. Release gates and go-live decision
+
+A release is not ready because all code tasks are merged. All evidence must refer to the same release candidate commit and intended production configuration.
+
+### Gate 1 — Architecture and database
+- [ ] DB-001 clean baseline replay and staging parity proven.
+- [ ] DB-002 through DB-009 resolved or formally risk-accepted.
+- [ ] Booking state machine and write permissions verified.
+- [ ] Payment attempts and atomic ITN flow verified in sandbox/staging.
+- [ ] Outbox paid invariant, retry exhaustion, dead-letter and monitoring verified.
+
+### Gate 2 — Security and quality
+- [ ] SEC-001 through SEC-014 reviewed; critical/high findings closed and retested.
+- [ ] QA-001 through QA-009 passed on exact candidate commit.
+- [ ] No unresolved critical/high dependency or secret-scanning findings.
+- [ ] Mobile, accessibility and performance evidence recorded.
+
+### Gate 3 — Operations and recovery
+- [ ] OPS-001 through OPS-008 evidenced.
+- [ ] Backup restore and disaster recovery exercise passed.
+- [ ] Logging, alerts, support and rollback tested.
+
+### Gate 4 — Legal and commercial
+- [ ] LEG-001 through LEG-009 evidenced and professionally reviewed where required.
+- [ ] Merchant, banking, accountant, provider insurance and contractual arrangements ready.
+
+### Gate 5 — Owner approval
+- [ ] Technical, operational and legal/business gates passed.
+- [ ] Residual risks documented with owner and mitigation.
+- [ ] Owner explicitly approves controlled go-live.
+
+**No-go conditions:** unresolved critical/high security findings; payment or booking integrity failures; unreconciled production database/migration baseline; unverified backup restoration; material POPIA/privacy gaps; no incident/support capability; or missing owner approval.
+
+## Working sequence
+
+1. Complete read-only repository and database evidence inventory; keep local and production evidence separate.
+2. Resolve the database migration baseline and establish a safe disposable/staging environment.
+3. Finish booking field ownership/state machine and database write-boundary design.
+4. Finalise payment attempts and atomic ITN implementation after schema baseline is ready.
+5. Close outbox retry/dead-letter/monitoring and scheduled execution.
+6. Complete application security and the 25 approved controls.
+7. Run CI, integration, E2E, security, mobile, accessibility and performance suites.
+8. Complete backups/restore, monitoring, incident response and deployment controls.
+9. Complete South African legal/accounting/company/merchant readiness.
+10. Conduct final release review and obtain explicit owner go-live approval.
+
+## Evidence log
+
+Append dated entries here. Every closure entry must identify the evidence source, branch/commit or environment, test performed and result. If evidence is missing or only local, say so.
+
+| Date | Item(s) | Evidence / result | Branch, commit or environment | Reviewer |
+|---|---|---|---|---|
+| 2026-12-02 | Initial consolidated tracker | Consolidated current governance records, owner-supplied live DB audit results, local Docker Supabase findings and working-branch source reviews. No production DB, Vercel configuration or deployment changes made. | `work/security-hardening`; documentation update only | Architecture review |
