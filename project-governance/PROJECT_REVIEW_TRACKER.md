@@ -209,3 +209,53 @@ Append dated entries here. Every closure entry must identify the evidence source
 | Date | Item(s) | Evidence / result | Branch, commit or environment | Reviewer |
 |---|---|---|---|---|
 | 2026-12-02 | Initial consolidated tracker | Consolidated current governance records, owner-supplied live DB audit results, local Docker Supabase findings and working-branch source reviews. No production DB, Vercel configuration or deployment changes made. | `work/security-hardening`; documentation update only | Architecture review |
+
+
+## I. Additional experience scope and execution schedule — 2026-12-13
+
+The detailed approved planning backlog is maintained in [PROJECT_EXECUTION_PLAN.md](PROJECT_EXECUTION_PLAN.md). The feature inventory addendum is in [FEATURE_STATUS.md](FEATURE_STATUS.md). These documents describe approved/planned scope, not completed implementation.
+
+### Customer live-job sentiment
+
+| ID | Priority | Status | Work item and closure criteria |
+|---|---|---|---|
+| UX-019 | P1 | Approved for planning — not implemented/verified | During an In Progress booking, the customer may select Happy, Neutral or Sad and update the selection. Provider sees only the latest status for their own booking. Sad may offer an optional private support request; it must not automatically create a dispute, change booking/payment state or publicly affect provider ratings. |
+
+Sentiment safeguards:
+- Server-side checks enforce customer ownership and the In Progress state for writes; provider reads are limited to their own booking.
+- Allowlist the three values; rate-limit updates and handle concurrent/stale writes safely.
+- Keep data private to booking participants and authorised support staff; audit privileged access.
+- Explain purpose and visibility, make participation optional, minimise stored history and define retention.
+- No public profile/review display and no automated provider penalty.
+- Include RLS/IDOR, concurrency, abuse, mobile and accessibility tests.
+
+### Provider photo verification and portfolio
+
+| ID | Priority | Status | Work item and closure criteria |
+|---|---|---|---|
+| UX-020 | P1 | Approved planning scope — implementation unverified | Provider submits six verification photos: three completed-work and three workshop/premises photos. Admin reviews with status and reason. Public portfolio publication is a separate explicit approval step. |
+
+Identity/address/qualification documents remain private and separate from public portfolio media. Validate actual file signatures and dimensions, size limits, quarantine/scan, remove EXIF/GPS metadata, and obtain rights/consent for identifiable people, vehicles and third-party property. Keep moderation audit history and a removal/reporting route.
+
+### Other planned customer/provider experience items
+
+- UX-021 — public provider gallery and enhanced provider profile, approved images only.
+- UX-022 — customer favourites/bookmarks with customer-scoped RLS and unique customer/provider pair.
+- UX-023 — improve existing search/filtering with pagination; inspect and reuse current directory.
+- UX-024 — responsive global footer with About, How it works, provider discovery/onboarding, Help/FAQs, Contact/Support and approved legal links.
+- UX-025 — FAQ/automotive education centre with editorial review and publication controls.
+- UX-026 — Support Centre with booking-linked tickets, evidence, assignment, history and escalation.
+- UX-027 — preserve existing customer introduction page and provide persistent How it works access.
+
+These are P1 planned items, not evidence of implementation. See the execution plan for phase assignments and acceptance criteria.
+
+### Revised owner schedule
+
+- Fixed start: **14 December 2026**.
+- Owner commitment remains **3 hours/day, 7 days/week (21 hours/week)**.
+- Revised delivery target: **4 April 2027**, representing 16 weeks / 336 planned hours.
+- Contingency: **5–18 April 2027** (42 hours).
+- The previous 14-week target is extended by two weeks to accommodate the additional UX scope and integration/testing. The start date and weekly commitment are unchanged.
+- Sunday review updates actual hours, evidence, blockers and forecast. Security, payment, database, legal and recovery gates must not be compressed to preserve the target date.
+
+No application code, SQL, production database, Vercel configuration or deployment was changed by this planning update. The new execution plan is documentation only; no build or test result is claimed.
