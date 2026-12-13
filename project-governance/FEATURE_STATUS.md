@@ -310,3 +310,24 @@ PayFast official ITN documentation confirms `custom_str1`–`custom_str5` are pa
 **Owner decision still required:** how to treat cancellation of an individual one-time checkout attempt. Recommended default: browser cancel_url is presentation only; leave the attempt active until explicit ITN outcome or 30-minute expiry. If a verified gateway cancellation outcome is received for the current attempt, close only that attempt and make the parent payment retryable only when no newer active attempt exists. Confirm before implementation.
 
 Migration baseline remains blocked: the ordered chain does not reconstruct payments, payment_events, notifications and all payment dependencies. Need authoritative schema-only export from a reconciled non-production environment, then clean-database replay and staging schema diff. No SQL or application code changes made.
+
+
+## 8. Additional approved experience scope — 2026-12-13
+
+The owner has approved including the following customer/provider experience work in the revised execution plan. These are planning approvals, not evidence of implementation. See [PROJECT_EXECUTION_PLAN.md](PROJECT_EXECUTION_PLAN.md) for the phased backlog, acceptance criteria, safeguards and schedule.
+
+| ID | Feature | Priority | Status / notes |
+|---|---|---|---|
+| FEAT-008 | Live job sentiment: customer selects Happy, Neutral or Sad while booking is In Progress, can update the selection, and may optionally request support. Provider sees the latest status for their own booking only. | P1 | Approved for planning; design, privacy review, schema and tests outstanding. |
+| FEAT-002/003 | Six provider verification photos: three completed-job and three workshop/premises photos, separate from private identity/address/qualification documents; manual admin review. | P1 | Previously owner-approved; implementation and moderation workflow unverified. |
+| FEAT-004/005 | Public provider portfolio/gallery and enhanced provider profile, with approved/published images only. | P1 | Approved for planning; implementation unverified. |
+| FEAT-016 | Customer favourite/bookmark providers. | P1 | Approved for planning; implementation unverified. |
+| FEAT-017 | Improve existing provider search/filtering with pagination and useful discovery controls. | P1 | Approved for planning; audit existing implementation before changes. |
+| FEAT-018 | Responsive global footer with trust, discovery, help and legal links. | P1 | Approved for planning; inspect existing shared components before rebuilding. |
+| FEAT-019 | FAQ and automotive education centre with editorial approval. | P1 | Approved for planning; implementation unverified. |
+| FEAT-020 | Support Centre with booking-linked tickets, evidence, assignment, history and escalation. | P1 | Previously approved; implementation unverified. |
+| FEAT-021 | Persistent How it works access; preserve existing customer introduction page. | P1 | Previously approved; implementation unverified. |
+
+The revised execution plan fixes the start date at **14 December 2026**, preserves the owner's **21-hour weekly commitment**, and extends the planned delivery window from 14 to 16 weeks (target 4 April 2027), with a separate two-week contingency (5–18 April 2027). This is a forecast, not a guaranteed launch date.
+
+Launch scope exclusions remain unchanged: PayFast only; email and in-app notifications only; SMS deferred; push excluded unless separately approved; cash and additional payment gateways deferred; video attachments deferred.
