@@ -378,3 +378,129 @@ Limitations:
 - This tracker update is documentation-only on `work/security-hardening`.
 - No lint, TypeScript, build or application test result is claimed.
 - Remediation must be designed and tested in a safe non-production environment before any production SQL change, with explicit owner approval.
+
+
+## K. Provider privacy remediation design — 2026-12-28
+
+Design only. This is a proposed target, not an applied migration or an owner-approved production change. It was prepared after inspecting the existing privacy migration, core-schema policy definitions and current application consumers on `work/security-hardening`.
+
+### K.1 Design decision
+
+Preferred target: retain the restricted public directory view but change it to invoker security so the actual caller's underlying table grants and RLS policies apply.
+
+Target view options:
+- `security_barrier=true`
+- `security_invoker=true`
+
+Keep the explicit public projection:
+- `user_id` (temporarily retained because current provider profile routes, directory queries and booking creation use it as the provider key)
+- `business_name`
+- `services`
+- `location`
+- `bio`
+- `years_experience`
+- `mobile_service`
+- `updated_at`
+
+Keep the view predicate:
+- `approval_status = 'approved'`
+- `is_active = true`
+
+Do not expose `contact_email`, `contact_phone`, `approved_at`, or other private/admin-only fields through the public view.
+
+### K.2 Required grants and RLS alignment
+
+An invoker-security view requires the caller to have the underlying privileges needed by the view query. The design therefore requires least-privilege SELECT grants on the underlying columns used by the projection and filter, including `approval_status` and `is_active`. These two fields are publication-control metadata, not contact details; because direct table access is then possible, the RLS policies must ensure callers only see rows they are allowed to see.
+
+Proposed policy intent:
+- `anon`: SELECT only rows where approval is approved AND `is_active=true`.
+- `authenticated`: SELECT approved AND active public rows; own profile; admin-authorised rows; and the minimum provider metadata needed for a customer's own historical booking relationship.
+- No SELECT grant for `anon` or `authenticated` on `contact_email` or `contact_phone`.
+- Keep provider INSERT/UPDATE ownership checks and existing server-side approval guard. Do not broaden write permissions.
+- Keep `service_role` access server-only; never expose its key to client code.
+
+Historical booking compatibility:
+- Current customer dashboard queries bookings and joins `provider_profiles(business_name, location)`.
+- If the authenticated public policy is tightened to active-only without an exception, customers may lose provider display metadata for a provider later deactivated after a booking.
+- Preferred policy design includes a narrowly scoped authenticated SELECT exception when `auth.uid()` is the customer on a booking for that provider. The core migration's booking SELECT policy already limits customers to their own bookings and providers to their own bookings; confirm the live booking policies and query plan before implementing the EXISTS predicate.
+- This exception must reveal only the existing public metadata columns, never provider contact details.
+- Do not add the booking exception until testing confirms no policy recursion and correct historical access.
+
+### K.3 Application compatibility findings
+
+Inspected current working-branch consumers:
+- `app/customer/page.tsx` reads public directory fields and also joins provider `business_name` and `location` to the customer's own bookings.
+- `app/providers/[providerId]/page.tsx` reads the directory by `user_id` and uses that value for reviews and booking flow.
+- `app/providers/[providerId]/actions.ts` verifies booking eligibility by selecting `user_id` from the public directory.
+- `app/provider/actions.ts` also verifies eligibility through the directory and uses trusted server-side access for provider contact email.
+- `lib/types.ts` defines `PublicProviderProfileRecord.user_id` as the directory key.
+
+Therefore `user_id` is retained for this remediation to avoid breaking route and booking references. A future separate opaque `public_provider_id` could reduce exposure of the auth UUID, but requires a planned schema, route, foreign-key and API migration; it is not part of this narrow fix.
+
+### K.4 RPC hardening design
+
+Keep the owner-only RPC with:
+- no caller-supplied user ID;
+- explicit `auth.uid()` ownership predicate;
+- fixed search path;
+- EXECUTE granted only to intended authenticated/trusted roles, never anon.
+
+Recommended hardening: replace `RETURNS SETOF provider_profiles` with an explicit `RETURNS TABLE (...)` list of fields required by the provider's own profile screen, including contact fields only where required. This prevents future columns from being silently added to the RPC response. Confirm all RPC callers and generated TypeScript types before changing the return signature.
+
+### K.5 Implementation sequence (non-production first)
+
+1. Reconcile the target migration against the authoritative live schema and the full ordered migration chain (DB-001 remains a blocker).
+2. Inspect current live `bookings` RLS policies, provider-profile column ACLs, role memberships, PUBLIC grants and default privileges. The supplied evidence does not yet establish all inherited/effective privileges.
+3. Prepare one transactional migration with explicit preconditions and postconditions:
+   - replace provider SELECT policies with role-specific publication/owner/admin rules and a tested historical-booking exception if required;
+   - grant only the exact view projection/filter columns to anon/authenticated;
+   - revoke PUBLIC/anon/authenticated SELECT on private contact columns and any broad table-level SELECT;
+   - recreate/alter the view with both security options enabled and the same safe projection/filter;
+   - preserve INSERT/UPDATE grants and approval guard;
+   - harden the owner RPC to an explicit output shape after caller review.
+4. Apply only to a disposable database reconstructed from the authoritative baseline or a dedicated staging project after its baseline is complete. Do not use the current production project for experiments.
+5. Test with real Supabase Auth JWTs and direct PostgREST requests, not only SQL Editor role simulations.
+6. Compare pre/post schema, grants, policies, view definition, RPC ACL and application behaviour. Run lint, TypeScript, build and Playwright on the exact candidate commit.
+7. Obtain explicit owner approval before any production SQL/migration or deployment.
+
+### K.6 Acceptance test matrix
+
+| Actor / path | Expected result |
+|---|---|
+| Anonymous: public directory | Only approved + active public projection |
+| Anonymous: direct provider table read | Only explicitly granted public columns and RLS-eligible rows |
+| Anonymous: contact email/phone | Denied |
+| Anonymous: owner RPC | EXECUTE denied |
+| Authenticated customer: public directory | Approved + active public projection |
+| Authenticated customer: own historical booking provider join | Public business name/location available for own booking, including after provider deactivation if policy exception is approved |
+| Authenticated customer: unrelated inactive/unapproved provider | Denied |
+| Provider: own profile RPC | Own explicit profile output only |
+| Provider A: Provider B private profile | Denied |
+| Provider: another provider's private contact fields | Denied |
+| Admin: intended profile management | Works only through explicitly authorised admin path |
+| Service role | Server-only; no browser exposure |
+
+Additional tests:
+- Test both `anon` and `authenticated` against direct PostgREST table endpoints and the view.
+- Test pending, rejected, approved-active and approved-inactive fixtures in non-production.
+- Verify no contact fields in API JSON, logs, errors, realtime payloads or generated client types.
+- Verify provider directory query plan and indexes after the policy change.
+- Test RLS policies for recursion and avoid unbounded correlated scans; inspect EXPLAIN in non-production.
+
+### K.7 Rollback and operational safeguards
+
+- Use a single reviewed migration with transactional DDL where supported.
+- Capture pre-change view definition, grants, policies and function definition in the migration review record.
+- Rollback restores the prior view options, policies and exact grants; it must not restore broader contact-field SELECT privileges or accidentally leave anon with base-table access.
+- Verify customer booking history, provider search, provider profile pages and booking eligibility immediately after staging deployment.
+- No production rollback script should be run without owner approval and a current backup/recovery plan.
+
+### K.8 Current status
+
+- Target architecture: proposed.
+- Application dependency review: partially completed on `work/security-hardening`.
+- Exact live booking-policy and effective-privilege reconciliation: outstanding.
+- Migration SQL: not written/applied.
+- Staging baseline: incomplete; cannot yet validate migration.
+- Real JWT/PostgREST tests: outstanding.
+- Production change: not authorised and not performed.
