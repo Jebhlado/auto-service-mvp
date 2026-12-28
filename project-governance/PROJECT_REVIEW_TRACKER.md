@@ -1,6 +1,6 @@
 # AutoCare Connect — Project Review and Production Readiness Tracker
 
-Last consolidated: 2026-12-02  
+Last consolidated: 2026-12-28  
 Repository: `Jebhlado/auto-service-mvp`  
 Tracking branch: `work/security-hardening`
 
@@ -259,3 +259,122 @@ These are P1 planned items, not evidence of implementation. See the execution pl
 - Sunday review updates actual hours, evidence, blockers and forecast. Security, payment, database, legal and recovery gates must not be compressed to preserve the target date.
 
 No application code, SQL, production database, Vercel configuration or deployment was changed by this planning update. The new execution plan is documentation only; no build or test result is claimed.
+
+
+## J. Provider privacy and Supabase runtime audit — 2026-12-28
+
+This section records owner-supplied read-only production database outputs and SQL Editor role-simulation results from the provider privacy review. These results describe the inspected database at the time of review; they do not establish that the same schema/configuration is present in every branch, staging environment or deployed application release.
+
+### J.1 Public directory view
+
+Inspected object: `public.public_provider_directory`.
+
+Observed definition:
+
+```sql
+SELECT
+    user_id,
+    business_name,
+    services,
+    location,
+    bio,
+    years_experience,
+    mobile_service,
+    updated_at
+FROM provider_profiles
+WHERE approval_status = 'approved'
+  AND is_active = true;
+```
+
+Observed view options:
+- `security_barrier=true`
+- `security_invoker=false`
+
+Observed owner and relation properties:
+- Owner: `postgres`
+- Owner role has `BYPASSRLS=true` (not superuser).
+- View itself: RLS disabled (views do not enforce table RLS as ordinary tables do).
+- Underlying `provider_profiles`: RLS enabled, FORCE RLS disabled.
+- Because this is a non-invoker view owned by `postgres`, view access runs with owner privileges; underlying table RLS must not be treated as the effective protection boundary for queries through this view.
+- The view's explicit projection and WHERE predicate were inspected. The projection excludes `contact_email`, `contact_phone`, `approval_status` and `is_active`; it includes `user_id`.
+
+Observed view grants:
+- `anon`: SELECT
+- `authenticated`: SELECT
+- `postgres` and `service_role`: broad table-level privileges
+
+Observed underlying-table grants:
+- `authenticated`: restricted column-level INSERT/UPDATE/SELECT grants. SELECT was present for `bio`, `business_name`, `created_at`, `location`, `mobile_service`, `services`, `updated_at`, `user_id`, `years_experience`.
+- `authenticated`: no SELECT grant shown for `contact_email` or `contact_phone`; INSERT and UPDATE were granted for those two fields.
+- `anon`: no table-level grant shown on `provider_profiles`.
+- `postgres` and `service_role`: broad table-level privileges.
+
+### J.2 Provider profile RLS policies
+
+Observed policies on `provider_profiles`:
+- `providers_insert_own`: authenticated INSERT; WITH CHECK `auth.uid() = user_id`.
+- `providers_update_own`: authenticated UPDATE; USING and WITH CHECK `auth.uid() = user_id`.
+- `providers_public_read_approved`: anon and authenticated SELECT; predicate is `approval_status = 'approved' OR auth.uid() = user_id OR is_admin()`.
+
+Important distinction:
+- The table policy's approved branch does not include `is_active=true`.
+- The public directory view itself explicitly filters both approved and active.
+- Since the view is currently `security_invoker=false` and owned by a BYPASSRLS role, its own explicit projection/filter are the effective restrictions for this public access path.
+- Direct table access and other access paths must be assessed separately.
+
+### J.3 Owner profile RPC
+
+Inspected function: `public.get_my_provider_profile()`.
+
+Observed definition/configuration:
+- No arguments.
+- Returns `SETOF provider_profiles`.
+- Owner: `postgres`.
+- `SECURITY DEFINER=true`.
+- Volatility: STABLE.
+- Function search path: `pg_catalog, public`.
+- Query filters on `p.user_id = auth.uid()`.
+- EXECUTE granted to `authenticated`, `service_role` and `postgres`; no `anon` EXECUTE grant was shown.
+- Because the function is SECURITY DEFINER and owned by a BYPASSRLS role, the explicit `auth.uid()` ownership predicate is a critical authorization boundary. The function returns the full provider row, including private contact columns, to its permitted caller.
+
+### J.4 Read-only runtime checks performed
+
+The owner supplied two provider profile IDs and ran SQL Editor role simulations using `SET LOCAL ROLE authenticated` and request JWT claim settings.
+
+Results:
+- Simulated Provider A identity returned only the row matching Provider A's UUID.
+- Simulated Provider B identity returned only the row matching Provider B's UUID.
+- Simulated `anon` execution of `get_my_provider_profile()` failed with PostgreSQL SQLSTATE `42501` (permission denied for function), as expected.
+- An `anon` role query against `public_provider_directory` succeeded and returned five rows, exposing the view's public projection but not contact email/phone.
+- Aggregate of `provider_profiles` showed 5 `approved / active` rows and 1 `pending / active` row.
+- Public directory count was 5, matching the approved/active count and excluding the pending row in the observed dataset.
+- Query for `is_active=false OR is_active IS NULL` returned no rows. Therefore, the inactive filter is present in the view definition, but runtime behaviour against an inactive row was not tested because no such row exists.
+- Three observed profiles had `mobile_service=NULL`; the semantic meaning/default for this nullable field remains to be defined.
+
+Limitations:
+- These were SQL Editor role/claim simulations, not end-to-end requests using real Supabase Auth JWTs.
+- The two owner-profile tests demonstrated matching own-row results, but no deliberate cross-account negative test was performed.
+- No real anonymous/customer/provider/admin API test suite was run.
+- No application build, lint, TypeScript, Playwright, performance or accessibility test was run as part of this database review.
+
+### J.5 Findings and remediation queue
+
+| ID | Priority | Status | Finding / required action |
+|---|---|---|---|
+| PRIV-001 | P1 | Confirmed finding | Public directory is a `security_invoker=false` view owned by `postgres`, whose role has BYPASSRLS. Keep its explicit safe projection and approved/active predicate under review; design a safer invoker-security or narrowly privileged alternative. Do not change the view setting alone. |
+| PRIV-002 | P1 | In progress | Evaluate `security_invoker=true` with least-privilege underlying column grants and RLS. A blind change would likely break anon access because anon currently has no underlying provider table SELECT grant. Design grants and policies together. |
+| PRIV-003 | P1 | In progress | Align direct-table public SELECT policy with intended publication rules. Current policy permits any approved profile regardless of `is_active`; decide whether inactive profiles should be hidden through every direct access path, not only the public view. Preserve owner and admin access. |
+| PRIV-004 | P1 | Verify | Test `get_my_provider_profile()` with real Supabase JWTs for two separate provider accounts, anonymous caller, missing/invalid identity and deliberate cross-account access attempts. Confirm no caller-controlled identity substitution. |
+| PRIV-005 | P1 | Verify | Review whether public `user_id` is necessary. Remove or replace with a public identifier if application routing does not require the internal auth UUID. |
+| PRIV-006 | P2 | Verify | Define `mobile_service` null semantics and choose a consistent default/validation rule without silently changing existing records. |
+| PRIV-007 | P1 | Outstanding | Implement automated regression tests for anon directory access, approved/active filtering, private-column non-disclosure, provider self-access, cross-provider denial and admin access. Include an inactive test fixture in non-production. |
+
+### J.6 Change and deployment record
+
+- All database queries and tests recorded in this section were read-only or transaction-scoped role simulations ending in ROLLBACK.
+- No production schema, grants, policies, functions, views or records were changed.
+- No migration was created or applied.
+- No application code, Vercel configuration or deployment was changed.
+- This tracker update is documentation-only on `work/security-hardening`.
+- No lint, TypeScript, build or application test result is claimed.
+- Remediation must be designed and tested in a safe non-production environment before any production SQL change, with explicit owner approval.
