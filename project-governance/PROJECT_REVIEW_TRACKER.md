@@ -504,3 +504,42 @@ Additional tests:
 - Staging baseline: incomplete; cannot yet validate migration.
 - Real JWT/PostgREST tests: outstanding.
 - Production change: not authorised and not performed.
+
+
+## L. Payment outbox production privilege audit — 2026-12-31
+
+This section records owner-supplied read-only SQL Editor output for the live production object `public.payment_processing_outbox`. It records effective ACL evidence visible in the supplied table-level and column-level privilege queries; it is not a complete proof of all role-inherited access or payment-flow security.
+
+### L.1 Table-level and column-level privileges
+
+Observed table-level grants:
+- `postgres`: DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE.
+- `service_role`: DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE.
+- No table-level grants were shown for `authenticated` or `anon`.
+
+Observed column-level grants:
+- `postgres` and `service_role`: INSERT, REFERENCES, SELECT and UPDATE on each listed column: `attempts`, `available_at`, `claim_token`, `created_at`, `event_type`, `id`, `last_error`, `locked_until`, `payment_id`, `processed_at` and `status`.
+- No column-level grants were shown for `authenticated` or `anon`.
+
+Assessment:
+- The supplied table and column ACL outputs indicate that ordinary Supabase API roles `authenticated` and `anon` have no direct table/column privileges on this outbox.
+- The broad operational privileges are limited in the supplied outputs to the database owner role `postgres` and the trusted `service_role`. The service-role key must remain server-only.
+- This is a positive least-privilege finding for direct outbox access. It does not prove that every SECURITY DEFINER function, trigger, API route, cron endpoint or service-role caller is safe.
+- RLS enabled/forced flags and any policies have not yet been confirmed from the pending relation/policy query. Given the supplied grants, direct API access is already denied to `anon` and `authenticated`; nevertheless, record RLS state to complete the audit and guard against future grant changes.
+- Role membership, PUBLIC/default privileges and any other inherited privileges were not established by these two outputs.
+
+### L.2 Outstanding verification
+
+| ID | Priority | Status | Finding / required action |
+|---|---|---|---|
+| PAY-011 | P1 | Confirmed finding — positive ACL evidence | Production outbox table-level and column-level grants shown only for `postgres` and `service_role`; no `anon` or `authenticated` grants were shown. Preserve server-only access and recheck after future migrations. |
+| PAY-012 | P1 | Verify | Confirm `relrowsecurity`, `relforcerowsecurity` and all policies for `payment_processing_outbox`; inspect role membership, PUBLIC/default privileges and effective access before closing DB-002. |
+| PAY-013 | P0 | In progress | Complete application-level PayFast ITN and outbox worker audit, including cron authentication, trusted caller boundary, signature/amount/currency/reference validation, claim-token handling, retry exhaustion, idempotency, notification delivery and safe logging. |
+
+### L.3 Change and deployment record
+
+- Evidence supplied by owner came from read-only SQL queries; no production database changes were made.
+- No migration, grant, policy, function, table or row was changed.
+- This tracker entry is documentation-only on `work/security-hardening`.
+- No lint, TypeScript, build, application test or end-to-end payment test result is claimed.
+- The finding is not a closure of the payment security review. Continue with the pending RLS query and source-code review of the current PayFast notification route and outbox worker.
