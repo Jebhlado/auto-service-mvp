@@ -156,3 +156,18 @@ These are remediation candidates and must be separated from baseline parity chan
 Do not create or apply a guessed executable baseline migration from partial definitions. A migration that appears complete but changes SECURITY DEFINER bodies, grants, RLS, or payment state semantics can break payment processing or expose payment data.
 
 Next action: obtain the missing payments RLS flags and complete policy output, then prepare a reviewed baseline from exact production definitions. Separate intentional hardening changes into later migrations with tests.
+
+
+## 8. Final payments RLS confirmation — 2027-01-01
+
+Final production output confirms:
+- `payments` RLS enabled=true.
+- `payments` FORCE RLS=false.
+- Exactly one policy returned: `payments_customer_read`, PERMISSIVE SELECT to authenticated, predicate `auth.uid() = customer_id OR auth.uid() = provider_id OR is_admin()`.
+- No INSERT, UPDATE or DELETE policies returned.
+
+This closes the previously outstanding payments RLS flag/policy check. It does not close exact function-source capture or complete payments table/column grant reconciliation.
+
+## 9. Migration preparation gate
+
+Do not write a purported authoritative executable baseline until exact complete source definitions are available for every production function to be recreated and exact table/column grants are reconciled. Function summaries are not an adequate source for reconstructing SECURITY DEFINER SQL. Preserve the repository's hardened no-argument `is_admin()`; do not reintroduce production's legacy `is_admin(uuid)` overload. The baseline must be tested from a clean disposable database before staging application.
