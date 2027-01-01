@@ -171,3 +171,49 @@ This closes the previously outstanding payments RLS flag/policy check. It does n
 ## 9. Migration preparation gate
 
 Do not write a purported authoritative executable baseline until exact complete source definitions are available for every production function to be recreated and exact table/column grants are reconciled. Function summaries are not an adequate source for reconstructing SECURITY DEFINER SQL. Preserve the repository's hardened no-argument `is_admin()`; do not reintroduce production's legacy `is_admin(uuid)` overload. The baseline must be tested from a clean disposable database before staging application.
+
+
+## 10. Exact function definitions and payment ACL evidence — 2027-01-01
+
+The production function-definition export was supplied and captured (including identity signature, owner, SECURITY DEFINER, volatility, strictness, set-returning flag, function settings and complete SQL definition) for:
+- approve_quote_and_create_payment(uuid)
+- claim_payment_processing_outbox(uuid)
+- complete_payment_processing_outbox(uuid,uuid)
+- enqueue_paid_payment_outbox()
+- get_payfast_merchant_id_for_payment(uuid)
+- is_admin(uuid)
+- retry_payment_processing_outbox(uuid,uuid,timestamptz,text)
+- set_payment_updated_at()
+- snapshot_payment_fee()
+- transition_payment(uuid,payment_status,text,jsonb)
+
+Function EXECUTE ACLs supplied:
+- is_admin(uuid): anon, authenticated, postgres, service_role.
+- approve_quote_and_create_payment(uuid): authenticated, postgres, service_role.
+- get_payfast_merchant_id_for_payment(uuid): authenticated, postgres, service_role.
+- transition_payment(uuid,payment_status,text,jsonb): postgres, service_role.
+- claim_payment_processing_outbox(uuid): postgres, service_role.
+- complete_payment_processing_outbox(uuid,uuid): postgres, service_role.
+- retry_payment_processing_outbox(uuid,uuid,timestamptz,text): postgres, service_role.
+- snapshot_payment_fee(), enqueue_paid_payment_outbox(), set_payment_updated_at(): postgres, service_role.
+- No PUBLIC EXECUTE entries in supplied result.
+
+Production payments table ACL:
+- owner postgres.
+- RLS enabled=true, forced=false.
+- table ACL: postgres=arwdDxtm; service_role=arwdDxtm; authenticated=r.
+- information_schema table privileges agree: authenticated SELECT only; postgres full table privileges with grant option; service_role full table privileges without grant option.
+- Authenticated column-level SELECT was supplied for all columns through provider_amount in the pasted output, but the pasted result ends at provider_amount. The expected remaining alphabetic rows (refunded_amount, refunded_at, status, updated_at) were not present in the message and must be confirmed before the column-grant inventory is marked complete.
+- postgres and service_role column-level INSERT/REFERENCES/SELECT/UPDATE rows were supplied through provider_amount; remaining rows need confirmation as above.
+
+## 11. Remaining gate before executable baseline
+
+Only the final tail of the payments column-privilege output is outstanding. Please confirm whether the output continues with the following columns for authenticated SELECT and postgres/service_role privileges:
+- refunded_amount
+- refunded_at
+- status
+- updated_at
+
+Do not infer their grants from table-level ACLs; explicit column ACLs can differ. Once confirmed, the function/grant evidence collection can be closed.
+
+The executable baseline still requires an implementation review of the production-vs-repository is_admin drift. Preserve the repository's hardened no-argument helper and ensure all payment policies resolve to it; do not recreate the legacy is_admin(uuid) overload with anon EXECUTE as a side effect.
